@@ -1,0 +1,6 @@
+DISPLAY_NAME=Escala 5x2
+DESCRIPTION=Escala 5x2 de 4 funcionarios em duas turmas, com trocas e feriados (PWA)
+MAIN=server.js
+MEMORY=512
+VERSION=recommended
+SUBDOMAIN=escala5x2
