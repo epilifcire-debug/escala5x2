@@ -29,6 +29,18 @@ CREATE TABLE IF NOT EXISTS usuarios (
 -- Muda quando a senha é trocada ou redefinida: as sessões antigas deixam de valer.
 ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS sessao_v INT NOT NULL DEFAULT 0;
 -- Regra da empresa: duas pessoas não folgam no mesmo dia (folgas de segunda a quinta).
+-- Antes do índice: se já houver folga repetida ou fora de segunda a quinta, redistribui de segunda a quinta
+-- (turma A primeiro). Quem passar de 4 pessoas ativas sai da escala até a gestão ajustar.
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM funcionarios WHERE ativo GROUP BY folga_fixa HAVING count(*) > 1)
+     OR EXISTS (SELECT 1 FROM funcionarios WHERE ativo AND folga_fixa > 4) THEN
+    WITH r AS (SELECT id, row_number() OVER (ORDER BY turma, folga_fixa, id) AS rn FROM funcionarios WHERE ativo)
+    UPDATE funcionarios f SET ativo = FALSE FROM r WHERE f.id = r.id AND r.rn > 4;
+    WITH r AS (SELECT id, row_number() OVER (ORDER BY turma, folga_fixa, id) AS rn FROM funcionarios WHERE ativo)
+    UPDATE funcionarios f SET folga_fixa = r.rn FROM r WHERE f.id = r.id;
+  END IF;
+END $$;
 CREATE UNIQUE INDEX IF NOT EXISTS funcionarios_folga_uq ON funcionarios (folga_fixa) WHERE ativo;
 CREATE UNIQUE INDEX IF NOT EXISTS usuarios_login_uq ON usuarios (lower(login));
 CREATE UNIQUE INDEX IF NOT EXISTS usuarios_email_uq ON usuarios (lower(email)) WHERE email IS NOT NULL AND email <> '';
