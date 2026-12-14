@@ -392,7 +392,7 @@ function feriados() {
 }
 function opcoesTroca(id, tipo, colId) {
   const t = hoje(), dias = [...Array(56)].map((_, i) => addD(t, i + 1));
-  const S = (fid, d) => E.semFeriado(fid, d);
+  const S = (fid, d) => (E.fer.has(iso(d)) ? 'X' : E.semFeriado(fid, d));
   if (tipo === 'folga') {
     const folga = dias.filter((d) => d.getDay() !== 0 && S(id, d) === 'T' && S(colId, d) === 'F');
     const cobre = dias.filter((d) => d.getDay() !== 0 && S(id, d) === 'F' && S(colId, d) === 'T');
@@ -419,7 +419,7 @@ function trocas() {
   const colegas = ativos().filter((e) => e.id !== id);
   let form;
   if (tipo === 'horario') {
-    const dias = [...Array(30)].map((_, i) => addD(hoje(), i + 1)).filter((d) => works(E.semFeriado(id, d)));
+    const dias = [...Array(30)].map((_, i) => addD(hoje(), i + 1)).filter((d) => works(E.status(id, d)));
     form = `<label>Dia<select name="dia">${dias.map((d) => `<option value="${iso(d)}">${fmt(d)}</option>`).join('')}</select></label>
      <div class="row" style="flex-wrap:nowrap"><label style="flex:1">Entrada<input type="time" name="ini" value="${H()[me.turma][0]}" required></label><label style="flex:1">Saída<input type="time" name="fim" value="${H()[me.turma][1]}" required></label></div>`;
   } else {

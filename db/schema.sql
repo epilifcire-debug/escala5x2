@@ -26,6 +26,8 @@ CREATE TABLE IF NOT EXISTS usuarios (
   ativo BOOLEAN NOT NULL DEFAULT TRUE,
   criado_em TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+-- Muda quando a senha é trocada ou redefinida: as sessões antigas deixam de valer.
+ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS sessao_v INT NOT NULL DEFAULT 0;
 CREATE UNIQUE INDEX IF NOT EXISTS usuarios_login_uq ON usuarios (lower(login));
 CREATE UNIQUE INDEX IF NOT EXISTS usuarios_email_uq ON usuarios (lower(email)) WHERE email IS NOT NULL AND email <> '';
 

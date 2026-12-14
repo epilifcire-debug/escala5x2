@@ -54,6 +54,7 @@ const app = express();
 app.disable('x-powered-by');
 app.set('trust proxy', 1);
 app.use(express.json({ limit: '100kb' }));
+app.use((err, req, res, next) => (err && err.type === 'entity.parse.failed' ? res.status(400).json({ erro: 'Dados inválidos.' }) : next(err)));
 app.use(cookieParser());
 app.use((req, res, next) => {
   res.set('X-Content-Type-Options', 'nosniff');
@@ -72,7 +73,8 @@ app.get('/health', async (req, res) => {
 app.get('/api/versao', (req, res) => res.json({ versao: VERSAO }));
 
 app.get('/', (req, res) => pagina(res, 'index.html'));
-app.get(['/index.html', '/offline.html'], (req, res) => pagina(res, req.path.slice(1)));
+app.get(['/index.html', '/offline.html', '/404.html'], (req, res) => pagina(res, req.path.slice(1)));
+app.get('/erro.html', (req, res) => res.type('html').set('Cache-Control', 'no-cache').send(lerPagina('erro.html').replaceAll('{{REF}}', '—')));
 app.get('/sw.js', (req, res) => {
   res.type('application/javascript').set('Cache-Control', 'no-cache').set('Service-Worker-Allowed', '/');
   res.send(fs.readFileSync(path.join(PUB, 'sw.js'), 'utf8').replaceAll('{{VERSAO}}', VERSAO));
@@ -80,18 +82,28 @@ app.get('/sw.js', (req, res) => {
 app.get('/escala.js', (req, res) => res.type('application/javascript').set('Cache-Control', 'no-cache').sendFile(path.join(__dirname, 'lib', 'escala.js')));
 app.use(express.static(PUB, { index: false, setHeaders: (res) => res.set('Cache-Control', 'no-cache') }));
 
+/* ---------- parâmetros de rota ---------- */
+// id numérico e data AAAA-MM-DD; o que vier fora disso para aqui com 404, sem chegar no banco.
+app.param('id', (req, res, next, v) => (/^\d{1,9}$/.test(v) ? next() : res.status(404).json({ erro: 'Não encontrado.' })));
+app.param('data', (req, res, next, v) => (Escala.isIso(v) ? next() : res.status(404).json({ erro: 'Data inválida.' })));
+
 /* ---------- sessão ---------- */
 function abrirSessao(res, u) {
-  const token = jwt.sign({ uid: u.id }, JWT_SECRET, { expiresIn: '30d' });
+  const token = jwt.sign({ uid: u.id, v: u.sessao_v || 0 }, JWT_SECRET, { expiresIn: '30d' });
   res.cookie(COOKIE, token, { httpOnly: true, sameSite: 'lax', secure: PROD, maxAge: 30 * 864e5, path: '/' });
 }
 async function usuarioDaSessao(req) {
   const t = req.cookies[COOKIE];
   if (!t) return null;
   try {
-    const { uid } = jwt.verify(t, JWT_SECRET);
-    const { rows } = await q('SELECT id, nome, login, email, papel, funcionario_id FROM usuarios WHERE id=$1 AND ativo', [uid]);
-    return rows[0] || null;
+    const { uid, v } = jwt.verify(t, JWT_SECRET);
+    const { rows } = await q(`SELECT u.id, u.nome, u.login, u.email, u.papel, u.funcionario_id, u.sessao_v FROM usuarios u
+      LEFT JOIN funcionarios f ON f.id = u.funcionario_id
+      WHERE u.id=$1 AND u.ativo AND (u.papel <> 'funcionario' OR f.ativo IS NOT FALSE)`, [uid]);
+    const u = rows[0];
+    if (!u || (v || 0) !== u.sessao_v) return null;
+    delete u.sessao_v;
+    return u;
   } catch { return null; }
 }
 const exigir = (...papeis) => async (req, res, next) => {
@@ -115,6 +127,8 @@ function falhou(ip) {
   const t = tentativas.get(ip) || { n: 0, ate: 0 };
   t.n += 1; t.ate = Date.now() + 10 * 60e3; tentativas.set(ip, t);
 }
+setInterval(() => { const agora = Date.now(); for (const [ip, t] of tentativas) if (t.ate < agora) tentativas.delete(ip); }, 10 * 60e3).unref();
+const HASH_FALSO = bcrypt.hashSync('senha-que-nao-existe', 10);
 
 app.post('/api/login', async (req, res, next) => {
   try {
@@ -123,9 +137,12 @@ app.post('/api/login', async (req, res, next) => {
     const login = String(req.body.login || '').trim();
     const senha = String(req.body.senha || '');
     if (!login || !senha) return res.status(400).json({ erro: 'Informe usuário ou e-mail e a senha.' });
-    const { rows } = await q('SELECT * FROM usuarios WHERE ativo AND (lower(login)=lower($1) OR lower(email)=lower($1)) LIMIT 1', [login]);
+    const { rows } = await q(`SELECT u.* FROM usuarios u LEFT JOIN funcionarios f ON f.id = u.funcionario_id
+      WHERE u.ativo AND (u.papel <> 'funcionario' OR f.ativo IS NOT FALSE) AND (lower(u.login)=lower($1) OR lower(u.email)=lower($1))
+      ORDER BY (lower(u.login)=lower($1)) DESC LIMIT 1`, [login]);
     const u = rows[0];
-    if (!u || !(await bcrypt.compare(senha, u.senha_hash))) { falhou(ip); return res.status(401).json({ erro: 'Usuário ou senha não conferem.' }); }
+    const confere = await bcrypt.compare(senha, u ? u.senha_hash : HASH_FALSO);
+    if (!u || !confere) { falhou(ip); return res.status(401).json({ erro: 'Usuário ou senha não conferem.' }); }
     tentativas.delete(ip);
     abrirSessao(res, u);
     res.json({ ok: true });
@@ -139,7 +156,8 @@ app.put('/api/me/senha', exigir(), async (req, res, next) => {
     if (!nova || String(nova).length < 6) return res.status(400).json({ erro: 'A nova senha precisa ter pelo menos 6 caracteres.' });
     const { rows } = await q('SELECT senha_hash FROM usuarios WHERE id=$1', [req.u.id]);
     if (!(await bcrypt.compare(String(atual || ''), rows[0].senha_hash))) return res.status(400).json({ erro: 'A senha atual não confere.' });
-    await q('UPDATE usuarios SET senha_hash=$1 WHERE id=$2', [await bcrypt.hash(String(nova), 10), req.u.id]);
+    const r = await q('UPDATE usuarios SET senha_hash=$1, sessao_v=sessao_v+1 WHERE id=$2 RETURNING id, sessao_v', [await bcrypt.hash(String(nova), 10), req.u.id]);
+    abrirSessao(res, r.rows[0]);
     res.json({ ok: true });
   } catch (e) { next(e); }
 });
@@ -176,26 +194,30 @@ app.get('/api/estado', exigir(), async (req, res, next) => {
 
 /* ---------- feriados ---------- */
 app.post('/api/escolhas', exigir('funcionario'), async (req, res, next) => {
+  const { data, vai } = req.body;
+  const fid = req.u.funcionario_id;
+  if (!fid) return res.status(400).json({ erro: 'Seu login não está ligado a um funcionário.' });
+  if (!Escala.isIso(data) || typeof vai !== 'boolean') return res.status(400).json({ erro: 'Dados inválidos.' });
+  if (data < Escala.iso(new Date())) return res.status(400).json({ erro: 'Esse feriado já passou.' });
+  const client = await pool.connect();
   try {
-    const { data, vai } = req.body;
-    const fid = req.u.funcionario_id;
-    if (!fid) return res.status(400).json({ erro: 'Seu login não está ligado a um funcionário.' });
-    if (!Escala.isIso(data) || typeof vai !== 'boolean') return res.status(400).json({ erro: 'Dados inválidos.' });
+    await client.query('BEGIN');
+    // Uma pessoa por vez na lista da mesma data, para não passar das vagas.
+    await client.query("SELECT pg_advisory_xact_lock(hashtext('escolha:' || $1))", [data]);
     const e = Escala.criar(await carregar());
-    if (!e.fer.has(data)) return res.status(400).json({ erro: 'Essa data não é feriado.' });
-    if (e.fechado(data)) return res.status(400).json({ erro: 'Nesse feriado a empresa fecha, ninguém trabalha.' });
-    if (e.semFeriado(fid, data) !== 'T') return res.status(400).json({ erro: 'Nesse feriado você já está de folga.' });
-    if (data < Escala.iso(new Date())) return res.status(400).json({ erro: 'Esse feriado já passou.' });
-    if (!vai) {
-      await q('DELETE FROM feriado_escolhas WHERE funcionario_id=$1 AND data=$2', [fid, data]);
-      return res.json({ ok: true });
-    }
-    const outros = e.nomesFeriado(data).filter((f) => String(f.id) !== String(fid)).length;
-    if (outros >= e.vagas()) return res.status(409).json({ erro: 'As vagas desse feriado já foram preenchidas.' });
-    await q(`INSERT INTO feriado_escolhas (funcionario_id, data, vai) VALUES ($1,$2,TRUE)
+    let erro = null;
+    if (!e.fer.has(data)) erro = 'Essa data não é feriado.';
+    else if (e.fechado(data)) erro = 'Nesse feriado a empresa fecha, ninguém trabalha.';
+    else if (e.semFeriado(fid, data) !== 'T') erro = 'Nesse feriado você já está de folga.';
+    else if (vai && e.nomesFeriado(data).filter((f) => String(f.id) !== String(fid)).length >= e.vagas()) erro = 'As vagas desse feriado já foram preenchidas.';
+    if (erro) { await client.query('ROLLBACK'); return res.status(erro.startsWith('As vagas') ? 409 : 400).json({ erro }); }
+    if (vai) await client.query(`INSERT INTO feriado_escolhas (funcionario_id, data, vai) VALUES ($1,$2,TRUE)
       ON CONFLICT (funcionario_id, data) DO UPDATE SET vai=TRUE, atualizado_em=now()`, [fid, data]);
+    else await client.query('DELETE FROM feriado_escolhas WHERE funcionario_id=$1 AND data=$2', [fid, data]);
+    await client.query('COMMIT');
     res.json({ ok: true });
-  } catch (e) { next(e); }
+  } catch (err) { await client.query('ROLLBACK').catch(() => {}); next(err); }
+  finally { client.release(); }
 });
 app.post('/api/feriados', gestao, async (req, res, next) => {
   try {
@@ -220,7 +242,11 @@ app.put('/api/feriados/:data/fechado', gestao, async (req, res, next) => {
   } catch (e) { next(e); }
 });
 app.delete('/api/feriados/:data', gestao, async (req, res, next) => {
-  try { await q('DELETE FROM feriados WHERE data=$1', [req.params.data]); res.json({ ok: true }); } catch (e) { next(e); }
+  try {
+    await q('DELETE FROM feriado_escolhas WHERE data=$1', [req.params.data]);
+    await q('DELETE FROM feriados WHERE data=$1', [req.params.data]);
+    res.json({ ok: true });
+  } catch (e) { next(e); }
 });
 app.put('/api/vesperas/:data', gestao, async (req, res, next) => {
   try {
@@ -250,29 +276,33 @@ app.post('/api/trocas', exigir('funcionario'), async (req, res, next) => {
     res.json({ ok: true, id: rows[0].id });
   } catch (e) { next(e); }
 });
-async function trocaPorId(id) { return (await q(`${TROCA_SQL} WHERE id=$1`, [id])).rows[0]; }
 app.post('/api/trocas/:id/:acao', exigir(), async (req, res, next) => {
+  if (!['aceitar', 'aprovar', 'recusar', 'cancelar'].includes(req.params.acao)) return res.status(404).json({ erro: 'Ação desconhecida.' });
   const client = await pool.connect();
+  const sair = async (status, erro) => { await client.query('ROLLBACK'); return res.status(status).json({ erro }); };
   try {
-    const t = await trocaPorId(req.params.id);
-    if (!t) return res.status(404).json({ erro: 'Pedido não encontrado.' });
+    await client.query('BEGIN');
+    // Uma decisão de troca por vez: dois cliques ao mesmo tempo não aprovam o mesmo pedido duas vezes.
+    await client.query("SELECT pg_advisory_xact_lock(hashtext('trocas'))");
+    const t = (await client.query(`${TROCA_SQL} WHERE id=$1`, [req.params.id])).rows[0];
+    if (!t) return sair(404, 'Pedido não encontrado.');
     const u = req.u, acao = req.params.acao;
     const souPara = u.funcionario_id && t.para_id === u.funcionario_id;
     const souDe = u.funcionario_id && t.de_id === u.funcionario_id;
     let nova, recusadaPor = null;
-    if (acao === 'aceitar') { if (!souPara || t.etapa !== 'colega') return res.status(403).json({ erro: 'Esse pedido não está esperando você.' }); nova = 'gestor'; }
-    else if (acao === 'aprovar') { if (!ehGestao(u) || t.etapa !== 'gestor') return res.status(403).json({ erro: 'Esse pedido não está esperando aprovação.' }); nova = 'ok'; }
+    if (acao === 'aceitar') { if (!souPara || t.etapa !== 'colega') return sair(403, 'Esse pedido não está esperando você.'); nova = 'gestor'; }
+    else if (acao === 'aprovar') { if (!ehGestao(u) || t.etapa !== 'gestor') return sair(403, 'Esse pedido não está esperando aprovação.'); nova = 'ok'; }
     else if (acao === 'recusar') {
-      if (!((souPara && t.etapa === 'colega') || (ehGestao(u) && ['colega', 'gestor'].includes(t.etapa)))) return res.status(403).json({ erro: 'Você não pode recusar esse pedido.' });
+      if (!((souPara && t.etapa === 'colega') || (ehGestao(u) && ['colega', 'gestor'].includes(t.etapa)))) return sair(403, 'Você não pode recusar esse pedido.');
       nova = 'recusada'; recusadaPor = ehGestao(u) ? 'gestão' : 'colega';
-    } else if (acao === 'cancelar') { if (!souDe || !['colega', 'gestor'].includes(t.etapa)) return res.status(403).json({ erro: 'Esse pedido não pode mais ser cancelado.' }); nova = 'cancelada'; }
-    else return res.status(404).json({ erro: 'Ação desconhecida.' });
+    } else if (acao === 'cancelar') { if (!souDe || !['colega', 'gestor'].includes(t.etapa)) return sair(403, 'Esse pedido não pode mais ser cancelado.'); nova = 'cancelada'; }
 
-    await client.query('BEGIN');
+    const datas = [t.dia_folga, t.dia_cobre, t.dia].filter(Boolean);
+    if ((nova === 'gestor' || nova === 'ok') && datas.some((d) => d < Escala.iso(new Date()))) return sair(409, 'A data desse pedido já passou. Ele pode ser recusado.');
     if (nova === 'ok') {
       const e = Escala.criar(await carregar());
       const erro = e.validarTroca(t);
-      if (erro) { await client.query('ROLLBACK'); return res.status(409).json({ erro: `A escala mudou e a troca não fecha mais: ${erro}` }); }
+      if (erro) return sair(409, `A escala mudou e a troca não fecha mais: ${erro}`);
       for (const a of e.ajustesDaTroca(t)) {
         await client.query(`INSERT INTO ajustes (funcionario_id, data, status, ini, fim, troca_id) VALUES ($1,$2,$3,$4,$5,$6)
           ON CONFLICT (funcionario_id, data) DO UPDATE SET
@@ -356,18 +386,23 @@ app.post('/api/usuarios', master, async (req, res, next) => {
     await q('INSERT INTO usuarios (nome, login, email, senha_hash, papel, funcionario_id) VALUES ($1,$2,$3,$4,$5,$6)',
       [String(nome).trim(), String(login).trim(), String(email || '').trim() || null, await bcrypt.hash(String(senha), 10), papel, papel === 'funcionario' ? (funcionario_id || null) : null]);
     res.json({ ok: true });
-  } catch (e) { if (e.code === '23505') return res.status(409).json({ erro: 'Esse usuário ou e-mail já existe.' }); next(e); }
+  } catch (e) {
+    if (e.code === '23505') return res.status(409).json({ erro: 'Esse usuário ou e-mail já existe.' });
+    if (e.code === '23503') return res.status(400).json({ erro: 'Funcionário não encontrado.' });
+    next(e);
+  }
 });
 app.put('/api/usuarios/:id', master, async (req, res, next) => {
   try {
     const id = Number(req.params.id);
     const { ativo, senha, papel } = req.body;
+    if (!(await q('SELECT 1 FROM usuarios WHERE id=$1', [id])).rowCount) return res.status(404).json({ erro: 'Usuário não encontrado.' });
     if (id === req.u.id && (ativo === false || (papel && papel !== 'master'))) return res.status(400).json({ erro: 'Você não pode tirar o seu próprio acesso de Admin Master.' });
     if (senha !== undefined) {
       if (String(senha).length < 6) return res.status(400).json({ erro: 'A senha precisa ter pelo menos 6 caracteres.' });
-      await q('UPDATE usuarios SET senha_hash=$1 WHERE id=$2', [await bcrypt.hash(String(senha), 10), id]);
+      await q('UPDATE usuarios SET senha_hash=$1, sessao_v=sessao_v+1 WHERE id=$2', [await bcrypt.hash(String(senha), 10), id]);
     }
-    if (typeof ativo === 'boolean') await q('UPDATE usuarios SET ativo=$1 WHERE id=$2', [ativo, id]);
+    if (typeof ativo === 'boolean') await q('UPDATE usuarios SET ativo=$1, sessao_v=sessao_v+CASE WHEN $1 THEN 0 ELSE 1 END WHERE id=$2', [ativo, id]);
     if (papel && ['master', 'gestor', 'funcionario'].includes(papel)) await q('UPDATE usuarios SET papel=$1 WHERE id=$2', [papel, id]);
     res.json({ ok: true });
   } catch (e) { next(e); }
