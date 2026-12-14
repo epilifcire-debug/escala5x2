@@ -159,7 +159,6 @@ function shell(route, body) {
 function login() {
   return `<div class="auth"><div class="auth-card">
   <section class="auth-hero" aria-hidden="true">
-   <div class="auth-brand"><span class="auth-badge"><img src="/icons/simbolo-claro.webp" width="128" height="128" alt=""></span><b>Escala 5x2</b></div>
    <div class="auth-hi"><p class="auth-t">QUE BOM<br>TE VER</p><p class="auth-s">Sua escala, suas folgas e as trocas da equipe num só lugar.</p></div>
    <i class="esfera e1"></i><i class="esfera e2"></i>
   </section>

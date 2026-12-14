@@ -1,6 +1,6 @@
 {
   "name": "escala5x2",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "private": true,
   "description": "Escala 5x2 para 4 funcionários em duas turmas, com domingo extra, feriados opcionais e trocas. by: efcsys",
   "main": "server.js",
