@@ -22,14 +22,74 @@ const ic = {
 };
 const svg = (k) => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${ic[k]}</svg>`;
 const logo = `<img class="logo tl" src="/icons/simbolo-claro.webp" width="34" height="34" alt=""><img class="logo td" src="/icons/simbolo-escuro.webp" width="34" height="34" alt="">`;
-const LUA = '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>';
-const SOL = '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>';
+/* ---------- switch de tema (pixel sol ↔ lua, efcsys-skills/efeitos-site, igual ao Port Saint John) ---------- */
+const TS_GRID = 16, TS_C = 7.5;
+const TS_COR_CLARO = [31, 78, 140];   // #1F4E8C, azul-marinho da logo
+const TS_COR_ESCURO = [141, 176, 236]; // #8DB0EC
+const tsBitmap = (fn) => { const p = []; for (let y = 0; y < TS_GRID; y++) for (let x = 0; x < TS_GRID; x++) if (fn(x, y)) p.push([x, y]); return p; };
+const TS_SOL = tsBitmap((x, y) => {
+  const dx = x - TS_C, dy = y - TS_C, d = Math.hypot(dx, dy);
+  if (d <= 3.2) return true;
+  const raio = Math.abs(dx) < 0.6 || Math.abs(dy) < 0.6 || Math.abs(Math.abs(dx) - Math.abs(dy)) < 0.6;
+  return raio && d >= 5 && d <= 7;
+});
+const TS_LUA = tsBitmap((x, y) => {
+  const crescente = Math.hypot(x - 6.5, y - 8.5) <= 5.2 && Math.hypot(x - 9.5, y - 6) > 4.3;
+  const estrela = (x === 13 && y >= 1 && y <= 5) || (y === 3 && x >= 11 && x <= 15);
+  return crescente || estrela || (x === 11 && y === 7);
+});
+const tsEase = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+const tsLerp = (a, b, t) => a + (b - a) * t;
+let tsRaf = 0;
 const temaAtual = () => document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light';
-const btnTema = (cls = '') => { const esc_ = temaAtual() === 'dark'; return `<button class="btn btema ${cls}" data-act="tema" aria-label="${esc_ ? 'Usar modo claro' : 'Usar modo noturno'}" title="${esc_ ? 'Modo claro' : 'Modo noturno'}">${esc_ ? SOL : LUA}</button>`; };
+const btnTema = () => { const e = temaAtual() === 'dark'; return `<button type="button" class="tswitch" role="switch" aria-checked="${e}" aria-label="Modo noturno" title="${e ? 'Mudar para o modo claro' : 'Mudar para o modo noturno'}" data-act="tema" data-escuro="${e}"><span class="tswitch-knob"><canvas aria-hidden="true"></canvas></span></button>`; };
+function tsDesenhar(cv, pts, cor) {
+  const ctx = cv.getContext && cv.getContext('2d'); if (!ctx) return;
+  const cel = cv.width / TS_GRID;
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  ctx.fillStyle = `rgb(${cor.join(',')})`;
+  for (const [x, y, a] of pts) { ctx.globalAlpha = a; ctx.fillRect(x * cel, y * cel, cel * 0.9, cel * 0.9); }
+  ctx.globalAlpha = 1;
+}
+function tsPintar() {
+  const e = temaAtual() === 'dark';
+  document.querySelectorAll('.tswitch canvas').forEach((cv) => {
+    cv.width = cv.height = Math.round(22 * Math.min(window.devicePixelRatio || 1, 3));
+    tsDesenhar(cv, (e ? TS_LUA : TS_SOL).map(([x, y]) => [x, y, 1]), e ? TS_COR_ESCURO : TS_COR_CLARO);
+  });
+}
+function tsAnimar(paraEscuro) {
+  cancelAnimationFrame(tsRaf);
+  const de = paraEscuro ? TS_SOL : TS_LUA, para = paraEscuro ? TS_LUA : TS_SOL;
+  const c0 = paraEscuro ? TS_COR_CLARO : TS_COR_ESCURO, c1 = paraEscuro ? TS_COR_ESCURO : TS_COR_CLARO;
+  const cvs = [...document.querySelectorAll('.tswitch canvas')];
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) { tsPintar(); return; }
+  const n = Math.max(de.length, para.length);
+  const parts = Array.from({ length: n }, (_, i) => {
+    const ang = Math.random() * Math.PI * 2, r = 3 + Math.random() * 6;
+    return { a: de[i % de.length], b: para[i % para.length], s: [TS_C + Math.cos(ang) * r, TS_C + Math.sin(ang) * r], atraso: Math.random() * 0.25, some: i >= para.length, surge: i >= de.length };
+  });
+  const inicio = performance.now(), DUR = 900;
+  const frame = (agora) => {
+    const T = Math.min(1, (agora - inicio) / DUR);
+    const cor = c0.map((v, i) => Math.round(tsLerp(v, c1[i], tsEase(T))));
+    const pts = parts.map((p) => {
+      const t = Math.min(1, Math.max(0, (T - p.atraso) / 0.75));
+      const ida = t < 0.5, k = tsEase(ida ? t * 2 : (t - 0.5) * 2);
+      const [o, d] = ida ? [p.a, p.s] : [p.s, p.b];
+      return [tsLerp(o[0], d[0], k), tsLerp(o[1], d[1], k), p.some ? 1 - t : p.surge ? t : 1];
+    });
+    cvs.forEach((cv) => tsDesenhar(cv, pts, cor));
+    if (T < 1) tsRaf = requestAnimationFrame(frame);
+  };
+  tsRaf = requestAnimationFrame(frame);
+}
 function setTema(t) {
   document.documentElement.dataset.theme = t;
   try { localStorage.setItem('escala_tema', t); } catch (e) {}
   document.querySelectorAll('meta[name=theme-color]').forEach((m) => { m.removeAttribute('media'); m.content = t === 'dark' ? '#0E1524' : '#1677C0'; });
+  const e = t === 'dark';
+  document.querySelectorAll('.tswitch').forEach((b) => { b.dataset.escuro = e; b.setAttribute('aria-checked', e); b.title = e ? 'Mudar para o modo claro' : 'Mudar para o modo noturno'; });
 }
 
 /* ---------- estado ---------- */
@@ -354,13 +414,14 @@ let carregando = null;
 async function render() {
   const r = (location.hash || '#inicio').slice(1) || 'inicio';
   const app = $('#app');
-  if (r === 'login') { app.innerHTML = login(); setTimeout(() => { const i = $('#fLogin [name=login]'); if (i) i.focus(); }, 0); return; }
+  if (r === 'login') { app.innerHTML = login(); tsPintar(); setTimeout(() => { const i = $('#fLogin [name=login]'); if (i) i.focus(); }, 0); return; }
   if (!ST) {
     try { carregando = carregando || carregar(); await carregando; }
     catch (e) { carregando = null; if (!ST && location.hash !== '#login') app.innerHTML = erro(e.message); return; }
     carregando = null;
   }
   app.innerHTML = (ROUTES[r] || nao)();
+  tsPintar();
   window.scrollTo(0, 0);
 }
 async function recarregar() { await carregar(); render(); }
@@ -391,7 +452,7 @@ document.addEventListener('click', async (ev) => {
   const t = ev.target.closest('button,a'); if (!t) return;
   const d = t.dataset;
   if (d.act === 'sair') { await api('POST', '/api/logout').catch(() => {}); ST = null; go('login'); return; }
-  if (d.act === 'tema') { setTema(temaAtual() === 'dark' ? 'light' : 'dark'); render(); return; }
+  if (d.act === 'tema') { const e = temaAtual() !== 'dark'; setTema(e ? 'dark' : 'light'); tsAnimar(e); return; }
   if (d.act === 'recarregar') { ST = null; render(); return; }
   if (d.view) { UI.view = d.view; render(); return; }
   if (d.nav !== undefined) { const n = Number(d.nav); UI.anchor = n === 0 ? monday(hoje()) : UI.view === 'semana' ? addD(UI.anchor, 7 * n) : new Date(UI.anchor.getFullYear(), UI.anchor.getMonth() + n, 1); render(); return; }
