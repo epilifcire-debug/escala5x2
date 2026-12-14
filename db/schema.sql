@@ -116,6 +116,18 @@ BEGIN
   END IF;
 END $$;
 
+-- Categorias: feriado nacional começa com a empresa fechada; local (estadual, municipal,
+-- ponto facultativo) abre com uma turma. Aplicado uma vez só; depois a gestão marca cada data.
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM config WHERE chave = 'feriados_categorias') THEN
+    UPDATE feriados SET fechado = (lower(trim(tipo)) = 'nacional');
+    DELETE FROM feriado_escolhas e USING feriados f WHERE f.data = e.data AND f.fechado;
+    DELETE FROM feriado_escolhas WHERE NOT vai;
+    INSERT INTO config (chave, valor) VALUES ('feriados_categorias', '{"aplicado":true}');
+  END IF;
+END $$;
+
 INSERT INTO vesperas (data, nome) VALUES
   ('2026-12-24','Véspera de Natal'),
   ('2026-12-31','Véspera de Ano Novo'),

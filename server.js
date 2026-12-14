@@ -186,20 +186,36 @@ app.post('/api/escolhas', exigir('funcionario'), async (req, res, next) => {
     if (e.fechado(data)) return res.status(400).json({ erro: 'Nesse feriado a empresa fecha, ninguém trabalha.' });
     if (e.semFeriado(fid, data) !== 'T') return res.status(400).json({ erro: 'Nesse feriado você já está de folga.' });
     if (data < Escala.iso(new Date())) return res.status(400).json({ erro: 'Esse feriado já passou.' });
-    await q(`INSERT INTO feriado_escolhas (funcionario_id, data, vai) VALUES ($1,$2,$3)
-      ON CONFLICT (funcionario_id, data) DO UPDATE SET vai=EXCLUDED.vai, atualizado_em=now()`, [fid, data, vai]);
+    if (!vai) {
+      await q('DELETE FROM feriado_escolhas WHERE funcionario_id=$1 AND data=$2', [fid, data]);
+      return res.json({ ok: true });
+    }
+    const outros = e.nomesFeriado(data).filter((f) => String(f.id) !== String(fid)).length;
+    if (outros >= e.vagas()) return res.status(409).json({ erro: 'As vagas desse feriado já foram preenchidas.' });
+    await q(`INSERT INTO feriado_escolhas (funcionario_id, data, vai) VALUES ($1,$2,TRUE)
+      ON CONFLICT (funcionario_id, data) DO UPDATE SET vai=TRUE, atualizado_em=now()`, [fid, data]);
     res.json({ ok: true });
   } catch (e) { next(e); }
 });
 app.post('/api/feriados', gestao, async (req, res, next) => {
   try {
     const { data, nome, tipo } = req.body;
-    const fechado = req.body.fechado === true || req.body.fechado === 'on' || req.body.fechado === '1';
+    const fechado = req.body.fechado === undefined ? Escala.categoria({ tipo }) === 'nacional'
+      : req.body.fechado === true || req.body.fechado === 'on' || req.body.fechado === '1';
     if (!Escala.isIso(data) || !String(nome || '').trim()) return res.status(400).json({ erro: 'Informe a data e o nome do feriado.' });
     await q(`INSERT INTO feriados (data, nome, tipo, fechado) VALUES ($1,$2,$3,$4)
       ON CONFLICT (data) DO UPDATE SET nome=EXCLUDED.nome, tipo=EXCLUDED.tipo, fechado=EXCLUDED.fechado`,
       [data, String(nome).trim().slice(0, 80), String(tipo || 'nacional').trim().slice(0, 40), fechado]);
     if (fechado) await q('DELETE FROM feriado_escolhas WHERE data=$1', [data]);
+    res.json({ ok: true });
+  } catch (e) { next(e); }
+});
+app.put('/api/feriados/:data/fechado', gestao, async (req, res, next) => {
+  try {
+    const fechado = req.body.fechado === true;
+    const r = await q('UPDATE feriados SET fechado=$1 WHERE data=$2', [fechado, req.params.data]);
+    if (!r.rowCount) return res.status(404).json({ erro: 'Feriado não encontrado.' });
+    if (fechado) await q('DELETE FROM feriado_escolhas WHERE data=$1', [req.params.data]);
     res.json({ ok: true });
   } catch (e) { next(e); }
 });
@@ -315,8 +331,8 @@ app.put('/api/config', gestao, async (req, res, next) => {
   try {
     const atual = (await carregar()).config;
     const b = req.body || {};
-    const h = Object.assign({}, atual.horarios, b.horarios || {});
-    for (const k of ['A', 'B', 'especial']) {
+    const h = Object.assign({}, Escala.CONFIG_PADRAO.horarios, atual.horarios, b.horarios || {});
+    for (const k of ['A', 'B', 'especial', 'vespera']) {
       if (!Array.isArray(h[k]) || !Escala.isHora(h[k][0]) || !Escala.isHora(h[k][1]) || h[k][0] >= h[k][1]) return res.status(400).json({ erro: 'Confira os horários.' });
     }
     const nova = Object.assign({}, atual, { horarios: h });
