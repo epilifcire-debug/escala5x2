@@ -20,10 +20,17 @@ const PUB = path.join(__dirname, 'public');
 if (!process.env.DATABASE_URL) { console.error('Falta DATABASE_URL.'); process.exit(1); }
 if (JWT_SECRET.length < 32) { console.error('JWT_SECRET precisa ter pelo menos 32 caracteres.'); process.exit(1); }
 
-const ssl = /sslmode=require/.test(process.env.DATABASE_URL) || process.env.DATABASE_SSL === 'true' ? { rejectUnauthorized: false } : false;
+// SSL: aceita ?ssl=true ou ?sslmode=require na URL (ou DATABASE_SSL=true) sem exigir certificado verificado.
+function conexao(url) {
+  let u;
+  try { u = new URL(url); } catch { return { connectionString: url, ssl: process.env.DATABASE_SSL === 'true' ? { rejectUnauthorized: false } : false }; }
+  const pedeSsl = ['true', 'require', 'verify-ca', 'verify-full', 'prefer'].includes(String(u.searchParams.get('ssl') || u.searchParams.get('sslmode') || '').toLowerCase()) || process.env.DATABASE_SSL === 'true';
+  ['ssl', 'sslmode', 'sslrootcert', 'sslcert', 'sslkey'].forEach((k) => u.searchParams.delete(k));
+  return { connectionString: u.toString(), ssl: pedeSsl ? { rejectUnauthorized: false } : false };
+}
 // As tabelas ficam num schema próprio, para dividir o mesmo banco com outros apps sem misturar.
 const SCHEMA = (process.env.DB_SCHEMA || 'escala5x2').replace(/[^a-z0-9_]/gi, '');
-const pool = new Pool({ connectionString: process.env.DATABASE_URL, ssl, max: 5, options: `-c search_path=${SCHEMA},public` });
+const pool = new Pool({ ...conexao(process.env.DATABASE_URL), max: 5, options: `-c search_path=${SCHEMA},public` });
 const q = (sql, params) => pool.query(sql, params);
 
 /* ---------- banco: esquema e Admin Master ---------- */
