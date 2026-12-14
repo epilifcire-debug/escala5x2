@@ -1,11 +1,11 @@
 :root{color-scheme:light dark;
---bg:light-dark(#F3F4F1,#121417);--sf:light-dark(#FFFFFF,#1B1F24);--sf2:light-dark(#F8F9F6,#22272D);
---ink:light-dark(#1B1F24,#ECEDEA);--mut:light-dark(#5B636E,#A3AAB3);--line:light-dark(#E1E3DE,#2E343B);
---ac:light-dark(#0E7C66,#2FB596);--acink:light-dark(#FFFFFF,#0B1512);--acsoft:light-dark(#E3F2EE,#16302A);
---a:light-dark(#3558B0,#87A3EE);--asoft:light-dark(#E8EDF8,#1E2740);
---b:light-dark(#B4531F,#E8925F);--bsoft:light-dark(#F8ECE4,#3A2519);
+--bg:light-dark(#F2F6FA,#0E1524);--sf:light-dark(#FFFFFF,#151E31);--sf2:light-dark(#F6F9FC,#1B263C);
+--ink:light-dark(#1E2A44,#E8EDF4);--mut:light-dark(#5A6678,#9DA9BA);--line:light-dark(#DCE4EE,#263350);
+--ac:light-dark(#1677C0,#4FA8EC);--acink:light-dark(#FFFFFF,#0B1424);--acsoft:light-dark(#E4F0FA,#16304A);
+--a:light-dark(#1F4E8C,#8DB0EC);--asoft:light-dark(#E6EDF7,#1D2A48);
+--b:light-dark(#148A5E,#45CF97);--bsoft:light-dark(#E3F4EC,#12352A);
 --warn:light-dark(#9A6700,#E3B341);--warnsoft:light-dark(#FFF4D6,#3A2F12);
---bad:light-dark(#B42318,#F97066);--hatch:light-dark(#C9CDC6,#3E454D)}
+--bad:light-dark(#B42318,#F97066);--hatch:light-dark(#C8D2DE,#34425E)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "IBM Plex Sans",system-ui,sans-serif;overflow-x:clip}
@@ -152,8 +152,12 @@ dialog::backdrop{background:color-mix(in srgb,#000 45%,transparent)}
 .formg{display:grid;gap:14px}
 .tag{font-size:12px;color:var(--mut)}
 
-/* logo */
-.logo{width:34px;height:34px;border-radius:9px;background:#fff;object-fit:contain;flex:none;box-shadow:0 0 0 1px var(--line)}
-.logo-full{display:grid;place-items:center;background:#fff;border-radius:14px;padding:14px;margin:-6px 0 14px}
-.logo-full img{width:min(100%,190px);height:auto;display:block}
+/* logo e tema */
+.logo{width:34px;height:34px;object-fit:contain;flex:none}
+.logo-full{display:grid;place-items:center;margin:-4px 0 12px}
+.logo-full img{width:min(100%,190px);height:auto}
+.td{display:none!important}
+:root[data-theme=dark] .tl{display:none!important}:root[data-theme=dark] .td{display:block!important}
+.btema{width:40px;min-height:40px;padding:0;display:inline-grid;place-items:center;border-radius:10px}
+.card{position:relative}.card>.btema{position:absolute;top:12px;right:12px}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}

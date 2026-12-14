@@ -1,7 +1,7 @@
 /* Escala 5x2 · service worker {{VERSAO}} */
 const VERSAO = '{{VERSAO}}';
 const CACHE = `escala5x2-${VERSAO}`;
-const SHELL = ['/', '/app.css?v=' + VERSAO, '/app.js?v=' + VERSAO, '/escala.js?v=' + VERSAO, '/offline.html', '/manifest.webmanifest', '/icons/icon-192.png', '/icons/favicon-32.png', '/icons/simbolo.png', '/icons/logo.webp'];
+const SHELL = ['/', '/app.css?v=' + VERSAO, '/app.js?v=' + VERSAO, '/escala.js?v=' + VERSAO, '/offline.html', '/manifest.webmanifest', '/icons/icon-192.png', '/icons/favicon-32.png', '/icons/simbolo-claro.webp', '/icons/simbolo-escuro.webp', '/icons/logo-claro.webp', '/icons/logo-escuro.webp'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)));

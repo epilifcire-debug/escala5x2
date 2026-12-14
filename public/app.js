@@ -21,7 +21,16 @@ const ic = {
   user: '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-8 8-8s8 3.6 8 8"/>'
 };
 const svg = (k) => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${ic[k]}</svg>`;
-const logo = `<img class="logo" src="/icons/simbolo.png" width="34" height="34" alt="">`;
+const logo = `<img class="logo tl" src="/icons/simbolo-claro.webp" width="34" height="34" alt=""><img class="logo td" src="/icons/simbolo-escuro.webp" width="34" height="34" alt="">`;
+const LUA = '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>';
+const SOL = '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>';
+const temaAtual = () => document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light';
+const btnTema = (cls = '') => { const esc_ = temaAtual() === 'dark'; return `<button class="btn btema ${cls}" data-act="tema" aria-label="${esc_ ? 'Usar modo claro' : 'Usar modo noturno'}" title="${esc_ ? 'Modo claro' : 'Modo noturno'}">${esc_ ? SOL : LUA}</button>`; };
+function setTema(t) {
+  document.documentElement.dataset.theme = t;
+  try { localStorage.setItem('escala_tema', t); } catch (e) {}
+  document.querySelectorAll('meta[name=theme-color]').forEach((m) => { m.removeAttribute('media'); m.content = t === 'dark' ? '#0E1524' : '#1677C0'; });
+}
 
 /* ---------- estado ---------- */
 let ST = null;      // resposta de /api/estado
@@ -81,15 +90,15 @@ function shell(route, body) {
   return `<div class="shell">
   <aside class="side"><div class="brand">${logo}<div><strong>Escala 5x2</strong><div class="note">quadro da equipe</div></div></div>
   <nav class="nav" aria-label="Menu">${items.map(link).join('')}</nav>
-  <div class="me"><b>${esc(ST.me.nome)}</b><div class="mut">${esc(sub)}</div><button class="btn ghost sm" style="padding:0" data-act="sair">Sair</button><div class="sig">${SIG} <span class="mono">${VER}</span></div></div></aside>
-  <main><div class="mtop"><div class="row">${logo}<strong>Escala 5x2</strong></div><div class="sig" style="margin:0">${SIG} <span class="mono">${VER}</span></div></div>${body}</main>
+  <div class="me"><b>${esc(ST.me.nome)}</b><div class="mut">${esc(sub)}</div><div class="row sp" style="margin-top:4px"><button class="btn ghost sm" style="padding:0" data-act="sair">Sair</button>${btnTema()}</div><div class="sig">${SIG} <span class="mono">${VER}</span></div></div></aside>
+  <main><div class="mtop"><div class="row">${logo}<strong>Escala 5x2</strong></div><div class="row" style="gap:8px;flex-wrap:nowrap"><div class="sig" style="margin:0">${SIG} <span class="mono">${VER}</span></div>${btnTema()}</div></div>${body}</main>
   <nav class="tabbar" aria-label="Menu">${tab.map(link).join('')}</nav></div>`;
 }
 
 /* ---------- login ---------- */
 function login() {
   return `<div class="solo"><div class="card">
-  <div class="logo-full"><img src="/icons/logo.webp" width="520" height="612" alt="Escala de Trabalho, gestão de turnos"></div>
+  ${btnTema()}<div class="logo-full"><img class="tl" src="/icons/logo-claro.webp" width="520" height="612" alt="Escala de Trabalho, gestão de turnos"><img class="td" src="/icons/logo-escuro.webp" width="520" height="612" alt="Escala de Trabalho, gestão de turnos"></div>
   <h1 class="sr">Escala 5x2</h1><p class="mut" style="font-size:14px;text-align:center;margin-bottom:14px">Entre para ver sua escala</p>
   <div class="mini" aria-hidden="true">${[1, 1, 0, 1, 1, 1, 1].map((o, i) => `<i class="${o ? 'on' : 'hatch'} ${i === 6 ? 's' : ''}"></i>`).join('')}</div>
   <form id="fLogin" class="formg" novalidate>
@@ -382,6 +391,7 @@ document.addEventListener('click', async (ev) => {
   const t = ev.target.closest('button,a'); if (!t) return;
   const d = t.dataset;
   if (d.act === 'sair') { await api('POST', '/api/logout').catch(() => {}); ST = null; go('login'); return; }
+  if (d.act === 'tema') { setTema(temaAtual() === 'dark' ? 'light' : 'dark'); render(); return; }
   if (d.act === 'recarregar') { ST = null; render(); return; }
   if (d.view) { UI.view = d.view; render(); return; }
   if (d.nav !== undefined) { const n = Number(d.nav); UI.anchor = n === 0 ? monday(hoje()) : UI.view === 'semana' ? addD(UI.anchor, 7 * n) : new Date(UI.anchor.getFullYear(), UI.anchor.getMonth() + n, 1); render(); return; }
