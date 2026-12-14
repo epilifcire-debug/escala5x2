@@ -151,7 +151,7 @@ dialog::backdrop{background:color-mix(in srgb,#000 45%,transparent)}
 /* logo e tema */
 .logo{width:34px;height:34px;object-fit:contain;flex:none}
 .logo-full{display:grid;place-items:center;margin:-4px 0 12px}
-.logo-full img{width:min(100%,150px);height:auto}
+.logo-full img{width:min(100%,190px);height:auto}
 .td{display:none!important}
 :root[data-theme=dark] .tl{display:none!important}:root[data-theme=dark] .td{display:block!important}
 .card{position:relative}.card>.tswitch{position:absolute;top:12px;right:12px}
@@ -167,49 +167,3 @@ transition:transform .7s cubic-bezier(.65,0,.25,1),background .7s,box-shadow .7s
 .tswitch[data-escuro=true] .tswitch-knob{transform:translateX(0);background:linear-gradient(160deg,#24324E,#18233A);box-shadow:0 3px 8px rgb(0 0 0/.45),inset 0 -2px 0 #4FA8EC,0 5px 16px rgb(79 168 236/.45)}
 @media (prefers-reduced-motion:reduce){.tswitch,.tswitch-knob{transition:none}}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
-
-/* login em duas partes com onda (v0.3.0) */
-.auth{min-height:100vh;min-height:100dvh;display:grid;place-items:center;padding:24px 16px;
-background:radial-gradient(1200px 600px at 0% 0%,var(--acsoft),transparent 60%),var(--bg)}
-.auth-card{position:relative;width:min(100%,900px);min-height:540px;display:grid;grid-template-columns:1fr 1fr;background:var(--sf);
-border:1px solid var(--line);border-radius:22px;box-shadow:0 30px 60px -30px rgb(14 21 36/.45);isolation:isolate}
-.auth-card>.esfera.e3{position:absolute;right:-22px;bottom:-22px;width:64px;height:64px;z-index:2}
-.auth-hero{position:relative;overflow:hidden;color:#fff;padding:30px 34px;border-radius:21px 0 0 21px;display:flex;flex-direction:column;isolation:isolate}
-.auth-hero::before{content:"";position:absolute;inset:0;z-index:-1;clip-path:ellipse(100% 125% at 0% 50%);
-background:linear-gradient(155deg,light-dark(#1E86D2,#1A5FA0),light-dark(#1F4E8C,#142F57) 72%)}
-.auth-hi{margin-top:auto;margin-bottom:auto;padding-right:12%;position:relative;z-index:1}
-.auth-t{margin:0;font-size:clamp(30px,4vw,42px);line-height:1.02;font-weight:700;letter-spacing:.01em}
-.auth-s{margin:12px 0 0;font-size:14px;line-height:1.5;color:rgb(255 255 255/.82);max-width:30ch}
-.esfera{display:block;border-radius:50%;pointer-events:none;
-background:radial-gradient(circle at 32% 28%,#CFE6FB 0,#6FB3EE 18%,#1E7BCB 48%,#123F7A 82%);
-box-shadow:inset -8px -10px 22px rgb(8 25 55/.45),0 18px 30px -12px rgb(8 25 55/.55)}
-.auth-hero .e1{position:absolute;width:210px;height:210px;left:-70px;bottom:-80px}
-.auth-hero .e2{position:absolute;width:96px;height:96px;right:24%;bottom:70px}
-.auth-form{position:relative;padding:34px 40px 26px;display:flex;flex-direction:column;justify-content:center}
-.auth-form>.tswitch{position:absolute;top:14px;right:14px}
-.auth-h{margin:0;font-size:24px}
-.auth-sub{font-size:14px;margin:4px 0 16px}
-@media (max-width:760px){
- .auth{padding:16px 12px;place-items:start center}
- .auth-card{grid-template-columns:1fr;min-height:0}
- .auth-hero{border-radius:21px 21px 0 0;min-height:200px;padding:20px 22px 42px}
- .auth-hero::before{clip-path:ellipse(140% 100% at 50% 0%)}
- .auth-hi{margin-top:18px;padding-right:30%}
- .auth-t{font-size:28px}
- .auth-hero .e1{width:130px;height:130px;left:auto;right:-30px;bottom:-30px}
- .auth-hero .e2{width:54px;height:54px;right:110px;bottom:26px}
- .auth-form{padding:22px 22px 20px}
- .auth-form .logo-full img{width:120px}
- .auth-card>.esfera.e3{display:none}
-}
-/* onda de entrada */
-.onda-wrap{position:fixed;inset:0;z-index:100;overflow:hidden;pointer-events:all}
-.onda{position:absolute;top:-10vh;left:0;height:120vh;width:260vw;border-radius:30%/50%;transform:translateX(-262vw);
-background:linear-gradient(100deg,#1F4E8C,#1E86D2 40%,#1677C0 60%,#1F4E8C);transition:transform .75s cubic-bezier(.65,0,.35,1)}
-.onda-wrap.cobre .onda{transform:translateX(-80vw)}
-.onda-wrap.sai .onda{transform:translateX(102vw);transition-duration:.85s}
-.onda .o1{position:absolute;width:34vmin;height:34vmin;left:calc(80vw + 6vw);bottom:12vh}
-.onda .o2{position:absolute;width:14vmin;height:14vmin;left:calc(80vw + 78vw);top:22vh}
-.onda-txt{position:absolute;inset:0;margin:0;display:grid;place-items:center;color:#fff;font-size:clamp(26px,5vw,44px);font-weight:700;
-opacity:0;transform:translateY(8px);transition:opacity .25s,transform .25s}
-.onda-wrap.fala .onda-txt{opacity:1;transform:none}

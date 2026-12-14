@@ -157,48 +157,81 @@ function shell(route, body) {
 
 /* ---------- login ---------- */
 function login() {
-  return `<div class="auth"><div class="auth-card">
-  <section class="auth-hero" aria-hidden="true">
-   <div class="auth-hi"><p class="auth-t">QUE BOM<br>TE VER</p><p class="auth-s">Sua escala, suas folgas e as trocas da equipe num só lugar.</p></div>
-   <i class="esfera e1"></i><i class="esfera e2"></i>
-  </section>
-  <section class="auth-form">
-   ${btnTema()}
-   <div class="logo-full"><img class="tl" src="/icons/logo-claro.webp" width="520" height="612" alt="Escala de Trabalho, gestão de turnos"><img class="td" src="/icons/logo-escuro.webp" width="520" height="612" alt="Escala de Trabalho, gestão de turnos"></div>
-   <h1 class="sr">Escala 5x2</h1>
-   <h2 class="auth-h">Entrar</h2><p class="mut auth-sub">Use o usuário ou o e-mail que a gestão cadastrou.</p>
-   <form id="fLogin" class="formg" novalidate>
-    <label>Usuário ou e-mail<input name="login" autocomplete="username" autocapitalize="none" spellcheck="false" required></label>
-    <label>Senha<input name="senha" type="password" autocomplete="current-password" required></label>
-    <p class="err" id="loginErr" role="alert"></p>
-    <button class="btn pri" type="submit">Entrar</button>
-   </form>
-   <p class="note" style="margin-top:14px">Esqueceu a senha? Peça para a gestão redefinir.</p>
-   <div class="ver">${SIG}<br><span class="mono">${VER}</span></div>
-  </section>
-  <i class="esfera e3" aria-hidden="true"></i></div></div>`;
+  return `<div class="solo"><div class="card">
+  ${btnTema()}<div class="logo-full"><img class="tl" src="/icons/logo-claro.webp" width="520" height="612" alt="Escala de Trabalho, gestão de turnos"><img class="td" src="/icons/logo-escuro.webp" width="520" height="612" alt="Escala de Trabalho, gestão de turnos"></div>
+  <h1 class="sr">Escala 5x2</h1><p class="mut" style="font-size:14px;text-align:center;margin-bottom:14px">Entre para ver sua escala</p>
+  <form id="fLogin" class="formg" novalidate>
+   <label>Usuário ou e-mail<input name="login" autocomplete="username" autocapitalize="none" spellcheck="false" required></label>
+   <label>Senha<input name="senha" type="password" autocomplete="current-password" required></label>
+   <p class="err" id="loginErr" role="alert"></p>
+   <button class="btn pri" type="submit">Entrar</button>
+  </form>
+  <p class="note" style="margin-top:14px">Esqueceu a senha? Peça para a gestão redefinir.</p>
+  <div class="ver">${SIG}<br><span class="mono">${VER}</span></div></div></div>`;
 }
 
-/* entrada com onda: a onda azul cobre a tela, o painel carrega por baixo e a onda passa revelando o painel */
+/* entrada com onda: ondaTela do efcsys-skills (skills/efeitos-site/login-onda.js), em JS puro.
+   A onda cobre a tela, o painel carrega por baixo e ela recua mostrando o painel. */
+const ONDA_FAIXAS = 32;
+function ondaOffsets() {
+  const a = Math.random() * Math.PI * 2;
+  const raw = Array.from({ length: ONDA_FAIXAS }, (_, i) => Math.sin(a + i * 0.1));
+  const lo = Math.min(...raw), hi = Math.max(...raw);
+  return raw.map((v) => (hi === lo ? 0.5 : (v - lo) / (hi - lo)));
+}
+const ondaClamp = (t) => (t < 0 ? 0 : t > 1 ? 1 : t);
+const ondaEase = (t) => (t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2);
+function ondaForma(ta, tb, oa, ob, spread) {
+  const x = (p, off) => 106 - 112 * ondaEase(ondaClamp((p - off * spread) / (1 - spread)));
+  const a = ondaClamp(ta * 2), b = ondaClamp(tb * 2 - 1), ida = [], volta = [];
+  for (let i = 0; i < ONDA_FAIXAS; i++) {
+    const y = ((i / (ONDA_FAIXAS - 1)) * 102 - 1).toFixed(2);
+    ida.push(`${x(a, oa[i]).toFixed(2)}% ${y}%`);
+    volta.unshift(`${x(b, ob[i]).toFixed(2)}% ${y}%`);
+  }
+  return `polygon(${ida.concat(volta).join(',')})`;
+}
+function ondaCamada(box, cor, z) {
+  const el = document.createElement('div');
+  el.setAttribute('aria-hidden', 'true');
+  el.style.cssText = `position:absolute;inset:0;z-index:${z};pointer-events:none;background:var(${cor});clip-path:polygon(110% 0,110% 0,110% 100%,110% 100%)`;
+  box.appendChild(el);
+  return el;
+}
+function ondaTela(onMeio, cores, { duracao = 1300, spread = 0.38 } = {}) {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return Promise.resolve(onMeio());
+  const tela = document.createElement('div');
+  tela.style.cssText = `position:fixed;inset:0;z-index:2147483000;pointer-events:none;overflow:hidden;--onda:${cores.onda};--onda-borda:${cores.borda}`;
+  document.body.appendChild(tela);
+  const onda = ondaCamada(tela, '--onda', 50), borda = ondaCamada(tela, '--onda-borda', 49);
+  const oa = ondaOffsets(), ob = ondaOffsets();
+  let t0 = performance.now(), trocou = false;
+  return new Promise((fim) => {
+    (function quadro(agora) {
+      const t = ondaClamp((agora - t0) / duracao);
+      onda.style.clipPath = ondaForma(t, t, oa, ob, spread);
+      borda.style.clipPath = ondaForma(t + 0.007, t - 0.007, oa, ob, spread);
+      if (!trocou && t >= 0.5) {
+        trocou = true;
+        const r = onMeio();
+        if (r instanceof Promise) {
+          const pausa = performance.now();
+          r.finally(() => { t0 += performance.now() - pausa; requestAnimationFrame(quadro); });
+          return;
+        }
+      }
+      if (t < 1) return requestAnimationFrame(quadro);
+      tela.remove(); fim(true);
+    })(t0);
+  });
+}
 const esperar = (ms) => new Promise((r) => setTimeout(r, ms));
-async function entrarComOnda() {
-  if (matchMedia('(prefers-reduced-motion: reduce)').matches) { ST = null; go('inicio'); return; }
-  const w = document.createElement('div');
-  w.className = 'onda-wrap'; w.setAttribute('aria-hidden', 'true');
-  w.innerHTML = '<div class="onda"><i class="esfera o1"></i><i class="esfera o2"></i></div><p class="onda-txt"></p>';
-  document.body.appendChild(w);
-  void w.offsetWidth;
-  w.classList.add('cobre');
-  ST = null; go('inicio');
-  await esperar(750);
-  for (let i = 0; i < 60 && !$('#app main'); i++) await esperar(50);
-  const nome = ST && ST.me ? String(ST.me.nome || '').split(' ')[0] : '';
-  w.querySelector('.onda-txt').textContent = nome ? `Olá, ${nome}` : 'Olá';
-  w.classList.add('fala');
-  await esperar(550);
-  w.classList.remove('fala'); w.classList.add('sai');
-  await esperar(850);
-  w.remove();
+function entrarComOnda() {
+  const escuro = temaAtual() === 'dark';
+  return ondaTela(async () => {
+    ST = null; go('inicio');
+    for (let i = 0; i < 80 && !$('#app main'); i++) await esperar(50);
+  }, escuro ? { onda: '#142F57', borda: '#45CF97' } : { onda: '#1F4E8C', borda: '#148A5E' });
 }
 
 /* ---------- peças ---------- */
