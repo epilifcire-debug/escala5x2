@@ -160,7 +160,6 @@ function login() {
   return `<div class="solo"><div class="card">
   ${btnTema()}<div class="logo-full"><img class="tl" src="/icons/logo-claro.webp" width="520" height="612" alt="Escala de Trabalho, gestão de turnos"><img class="td" src="/icons/logo-escuro.webp" width="520" height="612" alt="Escala de Trabalho, gestão de turnos"></div>
   <h1 class="sr">Escala 5x2</h1><p class="mut" style="font-size:14px;text-align:center;margin-bottom:14px">Entre para ver sua escala</p>
-  <div class="mini" aria-hidden="true">${[1, 1, 0, 1, 1, 1, 1].map((o, i) => `<i class="${o ? 'on' : 'hatch'} ${i === 6 ? 's' : ''}"></i>`).join('')}</div>
   <form id="fLogin" class="formg" novalidate>
    <label>Usuário ou e-mail<input name="login" autocomplete="username" autocapitalize="none" spellcheck="false" required></label>
    <label>Senha<input name="senha" type="password" autocomplete="current-password" required></label>
