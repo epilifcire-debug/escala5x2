@@ -1,0 +1,362 @@
+'use strict';
+const path = require('path');
+const fs = require('fs');
+const crypto = require('crypto');
+const express = require('express');
+const cookieParser = require('cookie-parser');
+const bcrypt = require('bcryptjs');
+const jwt = require('jsonwebtoken');
+const { Pool } = require('pg');
+const Escala = require('./lib/escala');
+const pkg = require('./package.json');
+
+const VERSAO = `v${pkg.version}`;
+const PORT = Number(process.env.PORT) || 80;
+const PROD = process.env.NODE_ENV === 'production';
+const JWT_SECRET = process.env.JWT_SECRET || '';
+const COOKIE = 'escala_sessao';
+const PUB = path.join(__dirname, 'public');
+
+if (!process.env.DATABASE_URL) { console.error('Falta DATABASE_URL.'); process.exit(1); }
+if (JWT_SECRET.length < 32) { console.error('JWT_SECRET precisa ter pelo menos 32 caracteres.'); process.exit(1); }
+
+const ssl = /sslmode=require/.test(process.env.DATABASE_URL) || process.env.DATABASE_SSL === 'true' ? { rejectUnauthorized: false } : false;
+// As tabelas ficam num schema próprio, para dividir o mesmo banco com outros apps sem misturar.
+const SCHEMA = (process.env.DB_SCHEMA || 'escala5x2').replace(/[^a-z0-9_]/gi, '');
+const pool = new Pool({ connectionString: process.env.DATABASE_URL, ssl, max: 5, options: `-c search_path=${SCHEMA},public` });
+const q = (sql, params) => pool.query(sql, params);
+
+/* ---------- banco: esquema e Admin Master ---------- */
+async function prepararBanco() {
+  await q(`CREATE SCHEMA IF NOT EXISTS "${SCHEMA}"`);
+  await q(fs.readFileSync(path.join(__dirname, 'db', 'schema.sql'), 'utf8'));
+  const { MASTER_LOGIN, MASTER_SENHA, MASTER_EMAIL, MASTER_NOME } = process.env;
+  const { rows } = await q("SELECT 1 FROM usuarios WHERE papel='master' AND ativo LIMIT 1");
+  if (!rows.length && MASTER_LOGIN && MASTER_SENHA) {
+    await q(
+      `INSERT INTO usuarios (nome, login, email, senha_hash, papel) VALUES ($1,$2,$3,$4,'master')
+       ON CONFLICT ((lower(login))) DO UPDATE SET papel='master', ativo=TRUE`,
+      [MASTER_NOME || 'Administrador Master', MASTER_LOGIN.trim(), (MASTER_EMAIL || '').trim() || null, await bcrypt.hash(MASTER_SENHA, 10)]
+    );
+    console.log(`Admin Master "${MASTER_LOGIN}" criado.`);
+  }
+}
+
+/* ---------- app ---------- */
+const app = express();
+app.disable('x-powered-by');
+app.set('trust proxy', 1);
+app.use(express.json({ limit: '100kb' }));
+app.use(cookieParser());
+app.use((req, res, next) => {
+  res.set('X-Content-Type-Options', 'nosniff');
+  res.set('Referrer-Policy', 'same-origin');
+  res.set('X-Frame-Options', 'DENY');
+  next();
+});
+
+const lerPagina = (nome) => fs.readFileSync(path.join(PUB, nome), 'utf8').replaceAll('{{VERSAO}}', VERSAO);
+const pagina = (res, nome, status = 200) => res.status(status).type('html').set('Cache-Control', 'no-cache').send(lerPagina(nome));
+
+app.get('/health', async (req, res) => {
+  try { await q('SELECT 1'); res.json({ ok: true, versao: VERSAO }); }
+  catch { res.status(503).json({ ok: false, versao: VERSAO }); }
+});
+app.get('/api/versao', (req, res) => res.json({ versao: VERSAO }));
+
+app.get('/', (req, res) => pagina(res, 'index.html'));
+app.get(['/index.html', '/offline.html'], (req, res) => pagina(res, req.path.slice(1)));
+app.get('/sw.js', (req, res) => {
+  res.type('application/javascript').set('Cache-Control', 'no-cache').set('Service-Worker-Allowed', '/');
+  res.send(fs.readFileSync(path.join(PUB, 'sw.js'), 'utf8').replaceAll('{{VERSAO}}', VERSAO));
+});
+app.get('/escala.js', (req, res) => res.type('application/javascript').set('Cache-Control', 'no-cache').sendFile(path.join(__dirname, 'lib', 'escala.js')));
+app.use(express.static(PUB, { index: false, setHeaders: (res) => res.set('Cache-Control', 'no-cache') }));
+
+/* ---------- sessão ---------- */
+function abrirSessao(res, u) {
+  const token = jwt.sign({ uid: u.id }, JWT_SECRET, { expiresIn: '30d' });
+  res.cookie(COOKIE, token, { httpOnly: true, sameSite: 'lax', secure: PROD, maxAge: 30 * 864e5, path: '/' });
+}
+async function usuarioDaSessao(req) {
+  const t = req.cookies[COOKIE];
+  if (!t) return null;
+  try {
+    const { uid } = jwt.verify(t, JWT_SECRET);
+    const { rows } = await q('SELECT id, nome, login, email, papel, funcionario_id FROM usuarios WHERE id=$1 AND ativo', [uid]);
+    return rows[0] || null;
+  } catch { return null; }
+}
+const exigir = (...papeis) => async (req, res, next) => {
+  try {
+    const u = await usuarioDaSessao(req);
+    if (!u) return res.status(401).json({ erro: 'Entre de novo para continuar.' });
+    if (papeis.length && !papeis.includes(u.papel)) return res.status(403).json({ erro: 'Você não tem acesso a isso.' });
+    req.u = u; next();
+  } catch (e) { next(e); }
+};
+const gestao = exigir('gestor', 'master');
+const ehGestao = (u) => u.papel === 'gestor' || u.papel === 'master';
+
+// Limite simples de tentativas de login por IP
+const tentativas = new Map();
+function bloqueado(ip) {
+  const t = tentativas.get(ip);
+  return t && t.n >= 8 && Date.now() < t.ate;
+}
+function falhou(ip) {
+  const t = tentativas.get(ip) || { n: 0, ate: 0 };
+  t.n += 1; t.ate = Date.now() + 10 * 60e3; tentativas.set(ip, t);
+}
+
+app.post('/api/login', async (req, res, next) => {
+  try {
+    const ip = req.ip;
+    if (bloqueado(ip)) return res.status(429).json({ erro: 'Muitas tentativas. Espere alguns minutos e tente de novo.' });
+    const login = String(req.body.login || '').trim();
+    const senha = String(req.body.senha || '');
+    if (!login || !senha) return res.status(400).json({ erro: 'Informe usuário ou e-mail e a senha.' });
+    const { rows } = await q('SELECT * FROM usuarios WHERE ativo AND (lower(login)=lower($1) OR lower(email)=lower($1)) LIMIT 1', [login]);
+    const u = rows[0];
+    if (!u || !(await bcrypt.compare(senha, u.senha_hash))) { falhou(ip); return res.status(401).json({ erro: 'Usuário ou senha não conferem.' }); }
+    tentativas.delete(ip);
+    abrirSessao(res, u);
+    res.json({ ok: true });
+  } catch (e) { next(e); }
+});
+app.post('/api/logout', (req, res) => { res.clearCookie(COOKIE, { path: '/' }); res.json({ ok: true }); });
+
+app.put('/api/me/senha', exigir(), async (req, res, next) => {
+  try {
+    const { atual, nova } = req.body;
+    if (!nova || String(nova).length < 6) return res.status(400).json({ erro: 'A nova senha precisa ter pelo menos 6 caracteres.' });
+    const { rows } = await q('SELECT senha_hash FROM usuarios WHERE id=$1', [req.u.id]);
+    if (!(await bcrypt.compare(String(atual || ''), rows[0].senha_hash))) return res.status(400).json({ erro: 'A senha atual não confere.' });
+    await q('UPDATE usuarios SET senha_hash=$1 WHERE id=$2', [await bcrypt.hash(String(nova), 10), req.u.id]);
+    res.json({ ok: true });
+  } catch (e) { next(e); }
+});
+
+/* ---------- estado da escala ---------- */
+async function carregar() {
+  const [cfg, funcs, fer, vesp, aj, esc] = await Promise.all([
+    q("SELECT valor FROM config WHERE chave='escala'"),
+    q('SELECT id, nome, turma, folga_fixa, ativo FROM funcionarios ORDER BY turma, nome'),
+    q("SELECT to_char(data,'YYYY-MM-DD') AS data, nome, tipo FROM feriados ORDER BY data"),
+    q("SELECT to_char(data,'YYYY-MM-DD') AS data, nome, turma FROM vesperas ORDER BY data"),
+    q("SELECT funcionario_id, to_char(data,'YYYY-MM-DD') AS data, status, ini, fim FROM ajustes"),
+    q("SELECT funcionario_id, to_char(data,'YYYY-MM-DD') AS data, vai FROM feriado_escolhas")
+  ]);
+  return {
+    config: (cfg.rows[0] && cfg.rows[0].valor) || Escala.CONFIG_PADRAO,
+    funcionarios: funcs.rows, feriados: fer.rows, vesperas: vesp.rows, ajustes: aj.rows, escolhas: esc.rows
+  };
+}
+const TROCA_SQL = `SELECT id, tipo, de_id, para_id, to_char(dia_folga,'YYYY-MM-DD') AS dia_folga, to_char(dia_cobre,'YYYY-MM-DD') AS dia_cobre,
+  to_char(dia,'YYYY-MM-DD') AS dia, ini, fim, obs, etapa, recusada_por, criada_em FROM trocas`;
+
+app.get('/api/estado', exigir(), async (req, res, next) => {
+  try {
+    const est = await carregar();
+    const u = req.u;
+    const trocas = ehGestao(u)
+      ? (await q(`${TROCA_SQL} WHERE etapa IN ('colega','gestor') OR atualizada_em > now() - interval '60 days' ORDER BY criada_em DESC LIMIT 200`)).rows
+      : (await q(`${TROCA_SQL} WHERE (de_id=$1 OR para_id=$1) AND (etapa IN ('colega','gestor') OR atualizada_em > now() - interval '60 days') ORDER BY criada_em DESC LIMIT 100`, [u.funcionario_id || 0])).rows;
+    if (!ehGestao(u)) est.funcionarios = est.funcionarios.filter((f) => f.ativo);
+    res.json({ versao: VERSAO, me: u, ...est, trocas });
+  } catch (e) { next(e); }
+});
+
+/* ---------- feriados ---------- */
+app.post('/api/escolhas', exigir('funcionario'), async (req, res, next) => {
+  try {
+    const { data, vai } = req.body;
+    const fid = req.u.funcionario_id;
+    if (!fid) return res.status(400).json({ erro: 'Seu login não está ligado a um funcionário.' });
+    if (!Escala.isIso(data) || typeof vai !== 'boolean') return res.status(400).json({ erro: 'Dados inválidos.' });
+    const e = Escala.criar(await carregar());
+    if (!e.fer.has(data)) return res.status(400).json({ erro: 'Essa data não é feriado.' });
+    if (e.semFeriado(fid, data) !== 'T') return res.status(400).json({ erro: 'Nesse feriado você já está de folga.' });
+    if (data < Escala.iso(new Date())) return res.status(400).json({ erro: 'Esse feriado já passou.' });
+    await q(`INSERT INTO feriado_escolhas (funcionario_id, data, vai) VALUES ($1,$2,$3)
+      ON CONFLICT (funcionario_id, data) DO UPDATE SET vai=EXCLUDED.vai, atualizado_em=now()`, [fid, data, vai]);
+    res.json({ ok: true });
+  } catch (e) { next(e); }
+});
+app.post('/api/feriados', gestao, async (req, res, next) => {
+  try {
+    const { data, nome, tipo } = req.body;
+    if (!Escala.isIso(data) || !String(nome || '').trim()) return res.status(400).json({ erro: 'Informe a data e o nome do feriado.' });
+    await q(`INSERT INTO feriados (data, nome, tipo) VALUES ($1,$2,$3) ON CONFLICT (data) DO UPDATE SET nome=EXCLUDED.nome, tipo=EXCLUDED.tipo`,
+      [data, String(nome).trim().slice(0, 80), String(tipo || 'nacional').trim().slice(0, 40)]);
+    res.json({ ok: true });
+  } catch (e) { next(e); }
+});
+app.delete('/api/feriados/:data', gestao, async (req, res, next) => {
+  try { await q('DELETE FROM feriados WHERE data=$1', [req.params.data]); res.json({ ok: true }); } catch (e) { next(e); }
+});
+app.put('/api/vesperas/:data', gestao, async (req, res, next) => {
+  try {
+    const turma = req.body.turma;
+    if (!['A', 'B', null].includes(turma)) return res.status(400).json({ erro: 'Turma inválida.' });
+    const r = await q('UPDATE vesperas SET turma=$1 WHERE data=$2', [turma, req.params.data]);
+    if (!r.rowCount) return res.status(404).json({ erro: 'Véspera não encontrada.' });
+    res.json({ ok: true });
+  } catch (e) { next(e); }
+});
+
+/* ---------- trocas ---------- */
+app.post('/api/trocas', exigir('funcionario'), async (req, res, next) => {
+  try {
+    const fid = req.u.funcionario_id;
+    if (!fid) return res.status(400).json({ erro: 'Seu login não está ligado a um funcionário.' });
+    const b = req.body;
+    const t = { tipo: b.tipo, de_id: fid, para_id: b.para_id || null, dia_folga: b.dia_folga || null, dia_cobre: b.dia_cobre || null, dia: b.dia || null, ini: b.ini || null, fim: b.fim || null };
+    const hoje = Escala.iso(new Date());
+    for (const k of ['dia_folga', 'dia_cobre', 'dia']) if (t[k] && t[k] < hoje) return res.status(400).json({ erro: 'Escolha datas de hoje em diante.' });
+    const erro = Escala.criar(await carregar()).validarTroca(t);
+    if (erro) return res.status(400).json({ erro });
+    const etapa = t.tipo === 'horario' ? 'gestor' : 'colega';
+    const { rows } = await q(`INSERT INTO trocas (tipo, de_id, para_id, dia_folga, dia_cobre, dia, ini, fim, obs, etapa)
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id`,
+      [t.tipo, fid, t.tipo === 'horario' ? null : t.para_id, t.dia_folga, t.dia_cobre, t.dia, t.ini, t.fim, String(b.obs || '').slice(0, 200) || null, etapa]);
+    res.json({ ok: true, id: rows[0].id });
+  } catch (e) { next(e); }
+});
+async function trocaPorId(id) { return (await q(`${TROCA_SQL} WHERE id=$1`, [id])).rows[0]; }
+app.post('/api/trocas/:id/:acao', exigir(), async (req, res, next) => {
+  const client = await pool.connect();
+  try {
+    const t = await trocaPorId(req.params.id);
+    if (!t) return res.status(404).json({ erro: 'Pedido não encontrado.' });
+    const u = req.u, acao = req.params.acao;
+    const souPara = u.funcionario_id && t.para_id === u.funcionario_id;
+    const souDe = u.funcionario_id && t.de_id === u.funcionario_id;
+    let nova, recusadaPor = null;
+    if (acao === 'aceitar') { if (!souPara || t.etapa !== 'colega') return res.status(403).json({ erro: 'Esse pedido não está esperando você.' }); nova = 'gestor'; }
+    else if (acao === 'aprovar') { if (!ehGestao(u) || t.etapa !== 'gestor') return res.status(403).json({ erro: 'Esse pedido não está esperando aprovação.' }); nova = 'ok'; }
+    else if (acao === 'recusar') {
+      if (!((souPara && t.etapa === 'colega') || (ehGestao(u) && ['colega', 'gestor'].includes(t.etapa)))) return res.status(403).json({ erro: 'Você não pode recusar esse pedido.' });
+      nova = 'recusada'; recusadaPor = ehGestao(u) ? 'gestão' : 'colega';
+    } else if (acao === 'cancelar') { if (!souDe || !['colega', 'gestor'].includes(t.etapa)) return res.status(403).json({ erro: 'Esse pedido não pode mais ser cancelado.' }); nova = 'cancelada'; }
+    else return res.status(404).json({ erro: 'Ação desconhecida.' });
+
+    await client.query('BEGIN');
+    if (nova === 'ok') {
+      const e = Escala.criar(await carregar());
+      const erro = e.validarTroca(t);
+      if (erro) { await client.query('ROLLBACK'); return res.status(409).json({ erro: `A escala mudou e a troca não fecha mais: ${erro}` }); }
+      for (const a of e.ajustesDaTroca(t)) {
+        await client.query(`INSERT INTO ajustes (funcionario_id, data, status, ini, fim, troca_id) VALUES ($1,$2,$3,$4,$5,$6)
+          ON CONFLICT (funcionario_id, data) DO UPDATE SET
+            status = COALESCE(EXCLUDED.status, ajustes.status),
+            ini = CASE WHEN EXCLUDED.ini IS NOT NULL THEN EXCLUDED.ini ELSE ajustes.ini END,
+            fim = CASE WHEN EXCLUDED.fim IS NOT NULL THEN EXCLUDED.fim ELSE ajustes.fim END,
+            troca_id = EXCLUDED.troca_id`,
+        [a.funcionario_id, a.data, a.status || null, a.ini || null, a.fim || null, t.id]);
+      }
+    }
+    await client.query('UPDATE trocas SET etapa=$1, recusada_por=$2, atualizada_em=now() WHERE id=$3', [nova, recusadaPor, t.id]);
+    await client.query('COMMIT');
+    res.json({ ok: true, etapa: nova });
+  } catch (e) { await client.query('ROLLBACK').catch(() => {}); next(e); }
+  finally { client.release(); }
+});
+
+/* ---------- equipe e regras ---------- */
+const turmaOk = (t) => t === 'A' || t === 'B';
+const folgaOk = (n) => Number.isInteger(Number(n)) && Number(n) >= 1 && Number(n) <= 6;
+const loginOk = (l) => /^[a-z0-9._-]{3,30}$/i.test(String(l || ''));
+const emailOk = (e) => !e || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(e));
+
+app.post('/api/funcionarios', gestao, async (req, res, next) => {
+  const client = await pool.connect();
+  try {
+    const { nome, turma, folga_fixa, login, email, senha } = req.body;
+    if (!String(nome || '').trim() || !turmaOk(turma) || !folgaOk(folga_fixa)) return res.status(400).json({ erro: 'Informe nome, turma e folga fixa.' });
+    if (login && (!loginOk(login) || String(senha || '').length < 6)) return res.status(400).json({ erro: 'O usuário precisa de 3 a 30 letras ou números, e a senha de pelo menos 6 caracteres.' });
+    if (!emailOk(email)) return res.status(400).json({ erro: 'Confira o e-mail.' });
+    await client.query('BEGIN');
+    const { rows } = await client.query('INSERT INTO funcionarios (nome, turma, folga_fixa) VALUES ($1,$2,$3) RETURNING id', [String(nome).trim(), turma, Number(folga_fixa)]);
+    if (login) {
+      await client.query(`INSERT INTO usuarios (nome, login, email, senha_hash, papel, funcionario_id) VALUES ($1,$2,$3,$4,'funcionario',$5)`,
+        [String(nome).trim(), String(login).trim(), String(email || '').trim() || null, await bcrypt.hash(String(senha), 10), rows[0].id]);
+    }
+    await client.query('COMMIT');
+    res.json({ ok: true, id: rows[0].id });
+  } catch (e) {
+    await client.query('ROLLBACK').catch(() => {});
+    if (e.code === '23505') return res.status(409).json({ erro: 'Esse usuário ou e-mail já existe.' });
+    next(e);
+  } finally { client.release(); }
+});
+app.put('/api/funcionarios/:id', gestao, async (req, res, next) => {
+  try {
+    const { nome, turma, folga_fixa, ativo } = req.body;
+    if (!String(nome || '').trim() || !turmaOk(turma) || !folgaOk(folga_fixa)) return res.status(400).json({ erro: 'Informe nome, turma e folga fixa.' });
+    const r = await q('UPDATE funcionarios SET nome=$1, turma=$2, folga_fixa=$3, ativo=$4 WHERE id=$5',
+      [String(nome).trim(), turma, Number(folga_fixa), ativo !== false, req.params.id]);
+    if (!r.rowCount) return res.status(404).json({ erro: 'Funcionário não encontrado.' });
+    res.json({ ok: true });
+  } catch (e) { next(e); }
+});
+app.put('/api/config', gestao, async (req, res, next) => {
+  try {
+    const atual = (await carregar()).config;
+    const b = req.body || {};
+    const h = Object.assign({}, atual.horarios, b.horarios || {});
+    for (const k of ['A', 'B', 'especial']) {
+      if (!Array.isArray(h[k]) || !Escala.isHora(h[k][0]) || !Escala.isHora(h[k][1]) || h[k][0] >= h[k][1]) return res.status(400).json({ erro: 'Confira os horários.' });
+    }
+    const nova = Object.assign({}, atual, { horarios: h });
+    if (b.turma_domingo_par !== undefined) { if (!turmaOk(b.turma_domingo_par)) return res.status(400).json({ erro: 'Turma inválida.' }); nova.turma_domingo_par = b.turma_domingo_par; }
+    await q("INSERT INTO config (chave, valor) VALUES ('escala',$1) ON CONFLICT (chave) DO UPDATE SET valor=EXCLUDED.valor", [nova]);
+    res.json({ ok: true });
+  } catch (e) { next(e); }
+});
+
+/* ---------- usuários (só Admin Master) ---------- */
+const master = exigir('master');
+app.get('/api/usuarios', master, async (req, res, next) => {
+  try { res.json((await q('SELECT id, nome, login, email, papel, funcionario_id, ativo FROM usuarios ORDER BY papel, nome')).rows); } catch (e) { next(e); }
+});
+app.post('/api/usuarios', master, async (req, res, next) => {
+  try {
+    const { nome, login, email, senha, papel, funcionario_id } = req.body;
+    if (!String(nome || '').trim() || !loginOk(login) || String(senha || '').length < 6) return res.status(400).json({ erro: 'Informe nome, usuário (3 a 30 letras ou números) e senha com pelo menos 6 caracteres.' });
+    if (!['master', 'gestor', 'funcionario'].includes(papel)) return res.status(400).json({ erro: 'Papel inválido.' });
+    if (!emailOk(email)) return res.status(400).json({ erro: 'Confira o e-mail.' });
+    await q('INSERT INTO usuarios (nome, login, email, senha_hash, papel, funcionario_id) VALUES ($1,$2,$3,$4,$5,$6)',
+      [String(nome).trim(), String(login).trim(), String(email || '').trim() || null, await bcrypt.hash(String(senha), 10), papel, papel === 'funcionario' ? (funcionario_id || null) : null]);
+    res.json({ ok: true });
+  } catch (e) { if (e.code === '23505') return res.status(409).json({ erro: 'Esse usuário ou e-mail já existe.' }); next(e); }
+});
+app.put('/api/usuarios/:id', master, async (req, res, next) => {
+  try {
+    const id = Number(req.params.id);
+    const { ativo, senha, papel } = req.body;
+    if (id === req.u.id && (ativo === false || (papel && papel !== 'master'))) return res.status(400).json({ erro: 'Você não pode tirar o seu próprio acesso de Admin Master.' });
+    if (senha !== undefined) {
+      if (String(senha).length < 6) return res.status(400).json({ erro: 'A senha precisa ter pelo menos 6 caracteres.' });
+      await q('UPDATE usuarios SET senha_hash=$1 WHERE id=$2', [await bcrypt.hash(String(senha), 10), id]);
+    }
+    if (typeof ativo === 'boolean') await q('UPDATE usuarios SET ativo=$1 WHERE id=$2', [ativo, id]);
+    if (papel && ['master', 'gestor', 'funcionario'].includes(papel)) await q('UPDATE usuarios SET papel=$1 WHERE id=$2', [papel, id]);
+    res.json({ ok: true });
+  } catch (e) { next(e); }
+});
+
+/* ---------- 404 e erro ---------- */
+app.use('/api', (req, res) => res.status(404).json({ erro: 'Não encontrado.' }));
+app.use((req, res) => pagina(res, '404.html', 404));
+// eslint-disable-next-line no-unused-vars
+app.use((err, req, res, next) => {
+  const ref = crypto.randomBytes(3).toString('hex');
+  console.error(`[erro ${ref}]`, err);
+  if (req.path.startsWith('/api')) return res.status(500).json({ erro: `Algo deu errado do nosso lado. Tente de novo. (ref ${ref})` });
+  res.status(500).type('html').send(lerPagina('erro.html').replaceAll('{{REF}}', ref));
+});
+
+prepararBanco()
+  .then(() => app.listen(PORT, () => console.log(`Escala 5x2 ${VERSAO} na porta ${PORT}`)))
+  .catch((e) => { console.error('Não consegui preparar o banco:', e); process.exit(1); });

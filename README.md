@@ -1,0 +1,67 @@
+# Escala 5x2
+
+App de escala para 4 funcionários em duas turmas, com domingo extra alternado, feriados opcionais, vésperas com uma turma só e pedidos de troca com aprovação. PWA instalável no celular.
+
+by: [efcsys](https://www.efcsys.com)
+
+## Regras da escala
+
+- Turma A trabalha das 10:00 às 16:00 e turma B das 16:00 às 22:00 (ajustável em Equipe).
+- De segunda a sábado cada pessoa trabalha 5 dias e tem uma folga fixa. O domingo é a segunda folga.
+- Aos domingos uma turma trabalha das 14:00 às 20:00 como dia extra, fora do 5x2, alternando toda semana. O app conta os domingos extras de cada um no mês.
+- Feriado é opcional: quem estaria na escala marca se vai. Quem vai faz das 14:00 às 20:00.
+- Vésperas de Natal e Ano Novo: só uma turma trabalha, no horário dela. A gestão escolhe qual.
+- Trocas:
+  - **Folga** (segunda a sábado): o colega aceita, depois a gestão aprova.
+  - **Domingo** (com alguém da outra turma): o colega aceita, depois a gestão aprova. O domingo continua com 2 pessoas.
+  - **Horário de um dia**: a gestão aprova.
+  - A troca aprovada é lançada na escala.
+
+Papéis: Funcionário, Gestão e Administrador Master. Login com nome de usuário ou e-mail; o e-mail é opcional e não precisa de confirmação.
+
+## Estrutura
+
+- `server.js` · servidor Express (API, sessão em cookie httpOnly, páginas 404 e de erro)
+- `lib/escala.js` · regra da escala, usada pelo servidor e pelo navegador
+- `db/schema.sql` · tabelas, feriados de 2026–2027 (nacionais, Sergipe e Aracaju) e vésperas
+- `db/criar-master.sql` e `scripts/criar-master.js` · criar o Administrador Master
+- `public/` · app (HTML, CSS, JS), manifest, ícones, service worker, offline, 404 e erro
+
+As tabelas ficam no schema `escala5x2` (variável `DB_SCHEMA`), então o app pode dividir o banco `efcsys` com os outros apps sem misturar.
+
+## Variáveis de ambiente
+
+| Nome | Para quê |
+| --- | --- |
+| `PORT` | Porta do servidor (padrão 80) |
+| `NODE_ENV` | `production` no deploy (cookie seguro) |
+| `DATABASE_URL` | Conexão do PostgreSQL |
+| `DB_SCHEMA` | Schema das tabelas (padrão `escala5x2`) |
+| `DATABASE_SSL` | `true` se o banco exigir SSL e a URL não tiver `sslmode=require` |
+| `JWT_SECRET` | Segredo das sessões, 32+ caracteres |
+| `MASTER_NOME`, `MASTER_LOGIN`, `MASTER_EMAIL`, `MASTER_SENHA` | Admin Master criado no primeiro boot, se ainda não houver nenhum |
+
+Veja `.env.example`. Nunca envie o `.env` para o GitHub.
+
+## Rodar
+
+```bash
+npm install
+npm start
+```
+
+O servidor cria o schema e as tabelas sozinho no primeiro boot. `GET /health` responde `{ ok, versao }`.
+
+## Admin Master
+
+O jeito mais simples é preencher `MASTER_LOGIN` e `MASTER_SENHA` antes do primeiro boot. Para criar ou trocar a senha depois:
+
+```bash
+DATABASE_URL=... node scripts/criar-master.js eric NOVA-SENHA seu@email.com "Eric Filipe"
+```
+
+Ou rode `db/criar-master.sql` no banco, trocando login, e-mail e senha.
+
+## Shard Cloud
+
+Linguagem Node, branch `main`, comando de início `npm start` (ou entrada `server.js`). Coloque as variáveis no painel da Shard.

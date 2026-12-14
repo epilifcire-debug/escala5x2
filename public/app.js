@@ -1,0 +1,489 @@
+/* Escala 5x2 · app (SPA com rotas por hash). by: efcsys */
+(() => {
+'use strict';
+const { iso, fromIso, addD, monday, works, WD, WDL, MES, MESL } = Escala;
+const VER = window.VERSAO || '';
+const SIG = `<a href="https://www.efcsys.com" target="_blank" rel="noopener">by: efcsys</a>`;
+const $ = (s, r = document) => r.querySelector(s);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const first = (s) => String(s || '').split(' ')[0];
+const fmt = (d) => { d = typeof d === 'string' ? fromIso(d) : d; return `${WD[d.getDay()]}, ${d.getDate()} ${MES[d.getMonth()]}`; };
+const fmtCurto = (d) => { d = typeof d === 'string' ? fromIso(d) : d; return `${d.getDate()} ${MES[d.getMonth()]}`; };
+const hoje = () => { const d = new Date(); d.setHours(0, 0, 0, 0); return d; };
+
+const ic = {
+  home: '<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/>',
+  cal: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
+  star: '<path d="M12 3l2.6 5.6 6.1.7-4.5 4.2 1.2 6L12 16.6 6.6 19.5l1.2-6L3.3 9.3l6.1-.7z"/>',
+  swap: '<path d="M7 7h12l-3-3M17 17H5l3 3"/>',
+  team: '<circle cx="9" cy="8" r="3"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6M16 11a3 3 0 1 0 0-6M21 20c0-2.6-1.6-4.8-4-5.6"/>',
+  key: '<circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M17 6l3 3"/>',
+  user: '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-8 8-8s8 3.6 8 8"/>'
+};
+const svg = (k) => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${ic[k]}</svg>`;
+const logo = `<svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true"><rect x="1" y="1" width="32" height="32" rx="9" fill="var(--ac)"/><g fill="var(--acink)">${[0, 1, 2, 3, 4].map((i) => `<rect x="${6 + i * 4.6}" y="12" width="3.4" height="10" rx="1"/>`).join('')}</g><rect x="6" y="25" width="22" height="2" rx="1" fill="var(--acink)" opacity=".5"/></svg>`;
+
+/* ---------- estado ---------- */
+let ST = null;      // resposta de /api/estado
+let E = null;       // motor da escala
+let USERS = null;   // lista de usuários (master)
+const UI = { view: 'semana', anchor: monday(hoje()), tipo: 'folga' };
+
+function toast(m) { const t = $('#toast'); t.textContent = m; t.classList.add('on'); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove('on'), 2600); }
+
+async function api(method, url, body) {
+  let r;
+  try {
+    r = await fetch(url, { method, headers: body ? { 'Content-Type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined, credentials: 'same-origin' });
+  } catch {
+    throw Object.assign(new Error('Sem conexão. Confira a internet e tente de novo.'), { offline: true });
+  }
+  const data = await r.json().catch(() => ({}));
+  if (r.status === 401 && url !== '/api/login') { ST = null; go('login'); throw new Error(data.erro || 'Entre de novo.'); }
+  if (!r.ok) throw Object.assign(new Error(data.erro || 'Algo deu errado. Tente de novo.'), { status: r.status });
+  return data;
+}
+async function carregar() {
+  ST = await api('GET', '/api/estado');
+  E = Escala.criar(ST);
+  if (ST.me.papel === 'master') USERS = await api('GET', '/api/usuarios').catch(() => USERS);
+}
+const papel = () => ST && ST.me.papel;
+const gestao = () => papel() === 'gestor' || papel() === 'master';
+const meFid = () => ST && ST.me.funcionario_id;
+const func = (id) => ST.funcionarios.find((f) => f.id === Number(id));
+const ativos = () => ST.funcionarios.filter((f) => f.ativo);
+
+function go(r) { if (location.hash !== `#${r}`) location.hash = r; else render(); }
+
+/* ---------- casca ---------- */
+const NAV = {
+  funcionario: [['inicio', 'Início', 'home'], ['escala', 'Escala', 'cal'], ['feriados', 'Feriados', 'star'], ['trocas', 'Trocas', 'swap'], ['conta', 'Conta', 'user']],
+  gestor: [['inicio', 'Painel', 'home'], ['escala', 'Escala', 'cal'], ['feriados', 'Feriados', 'star'], ['trocas', 'Aprovações', 'swap'], ['equipe', 'Equipe', 'team'], ['conta', 'Conta', 'user']],
+  master: [['inicio', 'Painel', 'home'], ['escala', 'Escala', 'cal'], ['feriados', 'Feriados', 'star'], ['trocas', 'Aprovações', 'swap'], ['equipe', 'Equipe', 'team'], ['usuarios', 'Usuários', 'key'], ['conta', 'Conta', 'user']]
+};
+const PAPEL = { master: 'Administrador Master', gestor: 'Gestão', funcionario: 'Funcionário' };
+
+function pendencias() {
+  if (!ST) return 0;
+  if (gestao()) return ST.trocas.filter((t) => t.etapa === 'gestor').length;
+  const id = meFid(); if (!id) return 0;
+  const h = iso(hoje());
+  return ST.trocas.filter((t) => t.etapa === 'colega' && t.para_id === id).length +
+    ST.feriados.filter((f) => f.data >= h && E.status(id, f.data) === 'Hq').length;
+}
+function shell(route, body) {
+  const items = NAV[papel()] || NAV.funcionario, p = pendencias(), badgeOn = gestao() ? 'trocas' : 'inicio';
+  const link = ([r, l, k]) => `<a href="#${r}" ${r === route ? 'aria-current="page"' : ''}>${svg(k)}<span>${l}</span>${r === badgeOn && p ? `<span class="badge">${p}</span>` : ''}</a>`;
+  const f = meFid() && func(meFid());
+  const sub = f ? `Funcionário · turma ${f.turma}` : PAPEL[papel()];
+  const tab = items.filter(([r]) => r !== 'usuarios' || items.length <= 5).slice(0, 5);
+  return `<div class="shell">
+  <aside class="side"><div class="brand">${logo}<div><strong>Escala 5x2</strong><div class="note">quadro da equipe</div></div></div>
+  <nav class="nav" aria-label="Menu">${items.map(link).join('')}</nav>
+  <div class="me"><b>${esc(ST.me.nome)}</b><div class="mut">${esc(sub)}</div><button class="btn ghost sm" style="padding:0" data-act="sair">Sair</button><div class="sig">${SIG} <span class="mono">${VER}</span></div></div></aside>
+  <main><div class="mtop"><div class="row">${logo}<strong>Escala 5x2</strong></div><div class="sig" style="margin:0">${SIG} <span class="mono">${VER}</span></div></div>${body}</main>
+  <nav class="tabbar" aria-label="Menu">${tab.map(link).join('')}</nav></div>`;
+}
+
+/* ---------- login ---------- */
+function login() {
+  return `<div class="solo"><div class="card">
+  <div class="row" style="margin-bottom:18px">${logo}<div><h1 style="font-size:24px">Escala 5x2</h1><p class="mut" style="font-size:14px">Entre para ver sua escala</p></div></div>
+  <div class="mini" aria-hidden="true">${[1, 1, 0, 1, 1, 1, 1].map((o, i) => `<i class="${o ? 'on' : 'hatch'} ${i === 6 ? 's' : ''}"></i>`).join('')}</div>
+  <form id="fLogin" class="formg" novalidate>
+   <label>Usuário ou e-mail<input name="login" autocomplete="username" autocapitalize="none" spellcheck="false" required></label>
+   <label>Senha<input name="senha" type="password" autocomplete="current-password" required></label>
+   <p class="err" id="loginErr" role="alert"></p>
+   <button class="btn pri" type="submit">Entrar</button>
+  </form>
+  <p class="note" style="margin-top:14px">Esqueceu a senha? Peça para a gestão redefinir.</p>
+  <div class="ver">${SIG}<br><span class="mono">${VER}</span></div></div></div>`;
+}
+
+/* ---------- peças ---------- */
+function rotulo(s, d) {
+  if (s === 'T') return d.getDay() === 0 ? 'Domingo extra' : 'Trabalho';
+  if (s === 'F') return d.getDay() === 0 ? 'Folga domingo' : 'Folga';
+  return { Hy: 'Feriado · vou', Hn: 'Feriado · folga', Hq: 'Feriado · marcar', Vq: 'Turma a definir' }[s] || '';
+}
+function weekCards(id, start) {
+  return `<div class="week">${[0, 1, 2, 3, 4, 5, 6].map((i) => {
+    const d = addD(start, i), k = iso(d), s = E.status(id, d), h = E.fer.get(k) || E.vesp.get(k), [a, b] = E.horario(id, d);
+    const cls = s === 'F' || s === 'Hn' ? 'F hatch' : works(s) ? 'T' : 'H';
+    const sun = d.getDay() === 0 ? `sun" style="--dc:var(--${E.turmaDomingo(d).toLowerCase()})` : '';
+    return `<div class="day ${cls} ${k === iso(hoje()) ? 'today' : ''} ${sun}"><span class="wd">${WD[d.getDay()]}</span><span class="n mono">${d.getDate()}</span>${h ? `<span class="hr" style="color:var(--warn)">${esc(h.nome)}</span>` : ''}<span class="st">${rotulo(s, d)}</span>${works(s) ? `<span class="hr mono">${a}–${b}</span>` : ''}</div>`;
+  }).join('')}</div>`;
+}
+function nextOf(id, pred) { const t = hoje(); for (let i = 0; i < 90; i++) { const d = addD(t, i); if (pred(E.status(id, d), d)) return d; } return null; }
+function board(start, days, compact) {
+  const ds = [...Array(days)].map((_, i) => addD(start, i)), t = iso(hoje());
+  const th = ds.map((d) => { const k = iso(d), h = E.fer.get(k) || E.vesp.get(k); return `<th class="${d.getDay() === 0 ? 'sun' : ''} ${h ? 'hol' : ''} ${k === t ? 'td' : ''}" title="${h ? esc(h.nome) : ''}">${WD[d.getDay()]}<span class="n mono">${d.getDate()}</span></th>`; }).join('');
+  const rows = ativos().map((f) => `<tr><th class="nm"><span class="dot ${f.turma}"></span> ${esc(compact ? first(f.nome) : f.nome)}</th>${ds.map((d) => {
+    const s = E.status(f.id, d);
+    const c = s === 'T' ? 'T' : s === 'Hy' ? 'Hy' : s === 'Hq' || s === 'Vq' ? 'Hq' : 'F';
+    const txt = s === 'T' ? (d.getDay() === 0 ? 'D' : 'T') : s === 'Hy' ? 'F✓' : s === 'Vq' ? 'V?' : s === 'Hq' ? '?' : '';
+    const desc = s === 'T' ? 'trabalho' : s === 'Hy' ? 'feriado, vai' : s === 'Hq' ? 'feriado, sem resposta' : s === 'Vq' ? 'véspera, turma a definir' : 'folga';
+    return `<td class="${c} ${c === 'F' ? 'hatch' : ''}" aria-label="${esc(f.nome)}, ${fmt(d)}: ${desc}">${txt}</td>`;
+  }).join('')}</tr>`).join('');
+  const cov = `<tr class="cov"><th class="nm mut">Na escala</th>${ds.map((d) => { const c = E.cobertura(d); return `<td class="mono ${c.baixa ? 'low' : ''}">${c.n}</td>`; }).join('')}</tr>`;
+  if (!ativos().length) return `<div class="panel"><p class="mut">Ainda não há funcionários cadastrados.${gestao() ? ' Cadastre a equipe em <a href="#equipe">Equipe</a>.' : ''}</p></div>`;
+  return `<div class="board"><table><thead><tr><th class="nm"></th>${th}</tr></thead><tbody>${rows}${cov}</tbody></table></div>`;
+}
+const H = () => E.cfg.horarios;
+const hTurma = (t) => H()[t].join('–');
+
+function trocaDesc(t) {
+  const de = func(t.de_id), para = t.para_id ? func(t.para_id) : null;
+  const n = (f) => `<b>${esc(first(f ? f.nome : '?'))}</b>`;
+  if (t.tipo === 'folga') return `${n(de)} quer folgar <span class="mono">${fmt(t.dia_folga)}</span> e cobrir ${n(para)} em <span class="mono">${fmt(t.dia_cobre)}</span>`;
+  if (t.tipo === 'domingo') return `${n(de)} quer folgar no domingo <span class="mono">${fmtCurto(t.dia_folga)}</span>; ${n(para)} cobre, e em troca ${n(de)} trabalha no domingo <span class="mono">${fmtCurto(t.dia_cobre)}</span>`;
+  return `${n(de)} quer mudar o horário de <span class="mono">${fmt(t.dia)}</span> para <span class="mono">${esc(t.ini)}–${esc(t.fim)}</span>`;
+}
+function reqRow(t) {
+  const para = t.para_id ? func(t.para_id) : null;
+  const passos = t.tipo !== 'horario' ? [['colega', `${esc(para ? first(para.nome) : 'Colega')} aceita`], ['gestor', 'Gestão aprova'], ['ok', 'Na escala']] : [['gestor', 'Gestão aprova'], ['ok', 'Na escala']];
+  const ordem = ['colega', 'gestor', 'ok'];
+  const fim = t.etapa === 'recusada' || t.etapa === 'cancelada';
+  const pos = ordem.indexOf(t.etapa);
+  const steps = passos.map(([k, l]) => { const i = ordem.indexOf(k); const c = fim ? '' : i < pos || t.etapa === 'ok' ? 'ok' : i === pos ? 'now' : ''; return `<span class="${c}">${l}</span>`; }).join('') +
+    (t.etapa === 'recusada' ? `<span class="no">Recusada${t.recusada_por ? ` pela ${esc(t.recusada_por)}` : ''}</span>` : t.etapa === 'cancelada' ? '<span class="no">Cancelada</span>' : '');
+  const id = meFid();
+  let btns = '';
+  if (t.etapa === 'colega' && id && t.para_id === id) btns = `<button class="btn sm pri" data-tr="aceitar" data-id="${t.id}">Aceitar</button><button class="btn sm" data-tr="recusar" data-id="${t.id}">Recusar</button>`;
+  else if (t.etapa === 'gestor' && gestao()) btns = `<button class="btn sm pri" data-tr="aprovar" data-id="${t.id}">Aprovar</button><button class="btn sm" data-tr="recusar" data-id="${t.id}">Recusar</button>`;
+  else if (['colega', 'gestor'].includes(t.etapa) && id && t.de_id === id) btns = `<button class="btn sm ghost" data-tr="cancelar" data-id="${t.id}">Cancelar pedido</button>`;
+  else if (t.etapa === 'colega' && gestao()) btns = `<button class="btn sm" data-tr="recusar" data-id="${t.id}">Recusar</button>`;
+  return `<div><p>${trocaDesc(t)}</p>${t.obs ? `<p class="note">${esc(t.obs)}</p>` : ''}<div class="steps">${steps}</div>${btns ? `<div class="row" style="margin-top:10px">${btns}</div>` : ''}</div>`;
+}
+
+/* ---------- telas ---------- */
+function inicio() {
+  if (gestao() || !meFid()) return painel();
+  const id = meFid(), f = func(id), t = hoje(), st = E.status(id, t), [a, b] = E.horario(id, t);
+  const colega = ativos().filter((x) => x.turma === f.turma && x.id !== id).map((x) => first(x.nome)).join(' e ');
+  const nf = nextOf(id, (s, d) => (s === 'F' || s === 'Hn') && iso(d) !== iso(t));
+  const nd = nextOf(id, (s, d) => d.getDay() === 0 && works(s));
+  const hq = ST.feriados.filter((h) => h.data >= iso(t) && E.status(id, h.data) === 'Hq');
+  const pedidos = ST.trocas.filter((x) => x.etapa === 'colega' && x.para_id === id);
+  const meus = ST.trocas.filter((x) => x.de_id === id && ['colega', 'gestor'].includes(x.etapa));
+  const hojeTxt = works(st) ? `você trabalha das <span class="mono">${a}</span> às <span class="mono">${b}</span>.` : st === 'Hq' ? 'é feriado e você ainda não marcou se vai.' : st === 'Vq' ? 'é véspera e a gestão ainda vai escolher a turma.' : 'é sua folga.';
+  return shell('inicio', `<div class="head"><div><h1>Oi, ${esc(first(f.nome))}</h1><p class="mut" style="margin-top:6px">Hoje, ${fmt(t)}: ${hojeTxt}</p></div><a class="btn pri" href="#trocas" style="display:inline-flex;align-items:center;text-decoration:none">Pedir troca</a></div>
+  <section class="stack">
+   <div class="panel"><div class="row sp" style="margin-bottom:14px"><h2>Esta semana</h2><span class="chip"><span class="dot ${f.turma}"></span>Turma ${f.turma} · ${hTurma(f.turma)}${colega ? ` · com ${esc(colega)}` : ''}</span></div>${weekCards(id, monday(t))}
+   <div class="row sp" style="margin:22px 0 14px"><h2>Próxima semana</h2></div>${weekCards(id, addD(monday(t), 7))}</div>
+   <div class="grid2">
+    <div class="panel"><h3>Próxima folga</h3><p class="mono" style="font-size:22px;margin-top:6px">${nf ? fmt(nf) : '—'}</p><p class="mut" style="margin-top:4px">Próximo domingo extra: <span class="mono">${nd ? fmt(nd) : '—'}</span>, das ${H().especial.join(' às ')}. Neste mês: <span class="mono">${E.extras(id, t.getFullYear(), t.getMonth())}</span>.</p></div>
+    <div class="panel"><h3>Precisa de você</h3>
+     ${hq.length || pedidos.length ? `<div class="list" style="margin-top:8px">${hq.slice(0, 2).map((h) => `<div class="row sp"><span><b>${esc(h.nome)}</b> · <span class="mono">${fmt(h.data)}</span><br><span class="mut">Feriado: diga se vai trabalhar</span></span><a class="btn sm" href="#feriados" style="display:inline-flex;align-items:center;text-decoration:none">Marcar</a></div>`).join('')}${pedidos.map(reqRow).join('')}</div>` : '<p class="mut" style="margin-top:6px">Nada pendente.</p>'}
+     ${meus.length ? `<p class="note" style="margin-top:10px">Você tem ${meus.length} pedido${meus.length > 1 ? 's' : ''} em andamento em Trocas.</p>` : ''}
+    </div>
+   </div>
+  </section>`);
+}
+function painel() {
+  const t = hoje(), quem = ativos().filter((f) => works(E.status(f.id, t)));
+  const ap = ST.trocas.filter((x) => x.etapa === 'gestor');
+  const prox = ST.feriados.filter((h) => h.data >= iso(t)).slice(0, 3);
+  const vesp = ST.vesperas.filter((v) => v.data >= iso(t) && !v.turma);
+  let dom = t; while (dom.getDay() !== 0) dom = addD(dom, 1);
+  return shell('inicio', `<div class="head"><div><h1>Painel da equipe</h1><p class="mut" style="margin-top:6px">${fmt(t)} · ${quem.length} de ${ativos().length} trabalhando hoje${E.fer.get(iso(t)) ? ' (feriado)' : ''}.</p></div></div>
+  <section class="stack">
+   <div class="panel"><div class="row sp" style="margin-bottom:12px"><h2>Esta semana</h2><span class="note">Domingo ${dom.getDate()}/${dom.getMonth() + 1}: turma ${E.turmaDomingo(dom)} trabalha, das ${H().especial.join(' às ')}</span></div>${board(monday(t), 7, true)}</div>
+   <div class="grid2">
+    <div class="panel"><h3>Esperando sua aprovação</h3>${ap.length ? `<div class="list" style="margin-top:8px">${ap.map(reqRow).join('')}</div>` : '<p class="mut" style="margin-top:6px">Nenhum pedido esperando.</p>'}</div>
+    <div class="panel"><h3>Próximos feriados</h3>
+     ${vesp.length ? `<p class="note" style="color:var(--warn);margin-top:6px">${vesp.map((v) => esc(v.nome)).join(' e ')} sem turma escolhida. <a href="#feriados">Escolher</a></p>` : ''}
+     <div class="list" style="margin-top:8px">${prox.map((h) => { const esc2 = ativos().filter((f) => E.semFeriado(f.id, h.data) === 'T'); const vai = esc2.filter((f) => E.status(f.id, h.data) === 'Hy').length, falta = esc2.filter((f) => E.status(f.id, h.data) === 'Hq').length; return `<div><b>${esc(h.nome)}</b> · <span class="mono">${fmt(h.data)}</span><br><span class="mut">${vai} vão trabalhar · ${falta} sem resposta</span></div>`; }).join('') || '<p class="mut">Nenhum feriado cadastrado à frente.</p>'}</div></div>
+   </div>
+  </section>`);
+}
+function escala() {
+  const a = UI.anchor; let start, days, title;
+  if (UI.view === 'semana') { start = monday(a); days = 7; const e = addD(start, 6); title = `${start.getDate()} ${MES[start.getMonth()]} a ${e.getDate()} ${MES[e.getMonth()]}`; }
+  else { start = new Date(a.getFullYear(), a.getMonth(), 1); days = new Date(a.getFullYear(), a.getMonth() + 1, 0).getDate(); title = `${MESL[a.getMonth()]} de ${a.getFullYear()}`; }
+  return shell('escala', `<div class="head"><div><h1>Escala</h1><p class="mut mono" style="margin-top:6px">${title}</p></div>
+   <div class="row"><div class="segc" role="group" aria-label="Período"><button data-view="semana" aria-pressed="${UI.view === 'semana'}">Semana</button><button data-view="mes" aria-pressed="${UI.view === 'mes'}">Mês</button></div>
+   <button class="btn sm" data-nav="-1" aria-label="Anterior">‹</button><button class="btn sm" data-nav="0">Hoje</button><button class="btn sm" data-nav="1" aria-label="Próximo">›</button></div></div>
+  ${board(start, days, UI.view === 'mes')}
+  <div class="legend"><span><i style="background:var(--sf)"></i><b style="color:var(--ac)">T</b> trabalho</span><span><i style="background:var(--sf)"></i><b style="color:var(--ac)">D</b> domingo extra, ${H().especial.join('–')}</span><span><i class="hatch"></i>folga</span><span><i style="background:var(--warnsoft)"></i>feriado: <b>F✓</b> vai, <b>?</b> sem resposta, <b>V?</b> véspera sem turma escolhida</span><span><span class="dot A"></span> turma A, ${hTurma('A')} <span class="dot B" style="margin-left:8px"></span> turma B, ${hTurma('B')}</span></div>
+  <div class="panel" style="margin-top:20px"><h3>Como a escala gira</h3><p class="mut" style="margin-top:6px;max-width:70ch">A turma A trabalha das ${H().A.join(' às ')} e a turma B das ${H().B.join(' às ')}. De segunda a sábado cada pessoa trabalha 5 dias e tem uma folga fixa; o domingo é a segunda folga. Aos domingos uma turma trabalha das ${H().especial.join(' às ')} como dia extra, fora do 5x2, e a outra folga, alternando toda semana. Quem for trabalhar no feriado também faz das ${H().especial.join(' às ')}. O domingo pode ser trocado com alguém da outra turma. Nas vésperas de Natal e Ano Novo só uma turma trabalha, no horário dela, e a gestão escolhe qual.</p></div>`);
+}
+function vespRow(v, mine) {
+  const x = fromIso(v.data), t = v.turma, f = meFid() && func(meFid());
+  let act;
+  if (mine) act = !f ? '' : t ? (t === f.turma ? (Number(f.folga_fixa) === x.getDay() ? '<span class="note">Sua turma trabalha, mas é sua folga fixa</span>' : `<span class="chip"><span class="dot ${t}"></span>Sua turma trabalha · ${hTurma(t)}</span>`) : `<span class="note">Folga · turma ${t} trabalha</span>`) : '<span class="note">A gestão ainda vai escolher a turma</span>';
+  else act = `<div class="choice" role="group" aria-label="Turma que trabalha em ${esc(v.nome)}">${['A', 'B'].map((p) => `<button data-vesp="${v.data}" data-v="${p}" aria-pressed="${t === p}"><span class="dot ${p}"></span> Turma ${p} · ${H()[p][0].slice(0, 2)}h–${H()[p][1].slice(0, 2)}h</button>`).join('')}</div>`;
+  const who = t ? ativos().filter((e) => e.turma === t).map((e) => `<span class="chip"><span class="dot ${t}"></span>${esc(first(e.nome))}${Number(e.folga_fixa) === x.getDay() ? ' · folga fixa' : ''}</span>`).join(' ') : '<span class="note" style="color:var(--warn)">Turma ainda não escolhida</span>';
+  return `<div class="hol"><div class="cal"><span>${MES[x.getMonth()]}</span><b class="mono">${x.getDate()}</b></div><div><b>${esc(v.nome)}</b><br><span class="mut">${WDL[x.getDay()]} · véspera, uma turma trabalha</span>${!mine ? `<div class="row who" style="margin-top:6px">${who}</div>` : ''}</div>${act}</div>`;
+}
+function feriados() {
+  const mine = !gestao(), lim = iso(addD(hoje(), -1)), id = meFid();
+  const lista = [...ST.feriados.map((h) => ({ ...h, k: 'f' })), ...ST.vesperas.map((v) => ({ ...v, k: 'v' }))].filter((h) => h.data >= lim).sort((a, b) => (a.data < b.data ? -1 : 1));
+  const linhas = lista.map((h) => {
+    if (h.k === 'v') return vespRow(h, mine);
+    const x = fromIso(h.data), esc2 = ativos().filter((e) => E.semFeriado(e.id, h.data) === 'T');
+    const who = esc2.map((e) => { const s = E.status(e.id, h.data); return `<span class="chip"><span class="dot ${e.turma}"></span>${esc(first(e.nome))} ${s === 'Hy' ? '· vai' : s === 'Hn' ? '· folga' : '· ?'}</span>`; }).join(' ');
+    let act = '';
+    if (mine && id) { const s = E.status(id, h.data); act = E.semFeriado(id, h.data) !== 'T' ? '<span class="note">Você já está de folga</span>' : `<div class="choice" role="group" aria-label="${esc(h.nome)}"><button class="y" data-hol="${h.data}" data-v="1" aria-pressed="${s === 'Hy'}">Vou trabalhar</button><button class="n" data-hol="${h.data}" data-v="0" aria-pressed="${s === 'Hn'}">Não vou</button></div>`; }
+    if (!mine) act = `<button class="btn sm ghost" data-delhol="${h.data}" aria-label="Remover ${esc(h.nome)}">Remover</button>`;
+    return `<div class="hol"><div class="cal"><span>${MES[x.getMonth()]}</span><b class="mono">${x.getDate()}</b></div><div><b>${esc(h.nome)}</b><br><span class="mut">${WDL[x.getDay()]} · ${esc(h.tipo)}</span>${!mine ? `<div class="row who" style="margin-top:6px">${who || '<span class="note">Ninguém na escala</span>'}</div>` : ''}</div>${act}</div>`;
+  }).join('');
+  const esp = H().especial.join(' às ');
+  return shell('feriados', `<div class="head"><div><h1>Feriados</h1><p class="mut" style="margin-top:6px;max-width:62ch">${mine ? `Trabalhar no feriado é opcional, e quem vai faz das ${esp}. Marque se vai ou não nos dias em que você estaria na escala. Nas vésperas de Natal e Ano Novo só uma turma trabalha, e a gestão escolhe qual.` : `Trabalhar no feriado é opcional, das ${esp}. Aqui você vê quem confirmou em cada data. Nas vésperas de Natal e Ano Novo, escolha qual turma trabalha.`}</p></div>${!mine ? '<button class="btn" data-act="addhol">Adicionar feriado</button>' : ''}</div>
+  <div class="panel"><div class="list">${linhas || '<p class="mut">Nenhum feriado à frente.</p>'}</div></div>
+  <p class="note" style="margin-top:12px">Corpus Christi e São João estão como "a confirmar" até conferir com o calendário da prefeitura de Aracaju.</p>`);
+}
+function opcoesTroca(id, tipo, colId) {
+  const t = hoje(), dias = [...Array(56)].map((_, i) => addD(t, i + 1));
+  const S = (fid, d) => E.semFeriado(fid, d);
+  if (tipo === 'folga') {
+    const folga = dias.filter((d) => d.getDay() !== 0 && S(id, d) === 'T' && S(colId, d) === 'F');
+    const cobre = dias.filter((d) => d.getDay() !== 0 && S(id, d) === 'F' && S(colId, d) === 'T');
+    return { folga, cobre };
+  }
+  const folga = dias.filter((d) => d.getDay() === 0 && S(id, d) === 'T' && S(colId, d) === 'F');
+  const cobre = dias.filter((d) => d.getDay() === 0 && S(id, d) === 'F' && S(colId, d) === 'T');
+  return { folga, cobre };
+}
+function trocas() {
+  if (gestao()) {
+    const ap = ST.trocas.filter((x) => x.etapa === 'gestor'), col = ST.trocas.filter((x) => x.etapa === 'colega'), hist = ST.trocas.filter((x) => !['gestor', 'colega'].includes(x.etapa));
+    return shell('trocas', `<div class="head"><div><h1>Aprovações</h1><p class="mut" style="margin-top:6px">Trocas de folga e de domingo passam primeiro pelo colega. Mudança de horário vem direto para cá.</p></div></div>
+    <div class="stack">
+     <div class="panel"><h2>Esperando você</h2>${ap.length ? `<div class="list" style="margin-top:10px">${ap.map(reqRow).join('')}</div>` : '<p class="mut" style="margin-top:6px">Nenhum pedido esperando.</p>'}</div>
+     ${col.length ? `<div class="panel"><h3>Esperando o colega</h3><div class="list" style="margin-top:10px">${col.map(reqRow).join('')}</div></div>` : ''}
+     ${hist.length ? `<div class="panel"><h3>Últimos 60 dias</h3><div class="list" style="margin-top:10px">${hist.map(reqRow).join('')}</div></div>` : ''}
+    </div>`);
+  }
+  const id = meFid();
+  if (!id) return shell('trocas', '<div class="panel"><p class="mut">Seu login não está ligado a um funcionário. Peça para a gestão ligar.</p></div>');
+  const me = func(id), tipo = UI.tipo;
+  const outra = ativos().filter((e) => e.turma !== me.turma);
+  const colegas = ativos().filter((e) => e.id !== id);
+  let form;
+  if (tipo === 'horario') {
+    const dias = [...Array(30)].map((_, i) => addD(hoje(), i + 1)).filter((d) => works(E.semFeriado(id, d)));
+    form = `<label>Dia<select name="dia">${dias.map((d) => `<option value="${iso(d)}">${fmt(d)}</option>`).join('')}</select></label>
+     <div class="row" style="flex-wrap:nowrap"><label style="flex:1">Entrada<input type="time" name="ini" value="${H()[me.turma][0]}" required></label><label style="flex:1">Saída<input type="time" name="fim" value="${H()[me.turma][1]}" required></label></div>`;
+  } else {
+    const lista = tipo === 'domingo' ? outra : colegas;
+    const col = Number(UI.col) && lista.some((e) => e.id === Number(UI.col)) ? Number(UI.col) : lista[0] && lista[0].id;
+    const o = col ? opcoesTroca(id, tipo, col) : { folga: [], cobre: [] };
+    const opt = (ds) => ds.length ? ds.map((d) => `<option value="${iso(d)}">${fmt(d)}</option>`).join('') : '<option value="">Nenhum dia possível</option>';
+    form = `<label>${tipo === 'domingo' ? 'Quem cobre (da outra turma)' : 'Com quem'}<select name="para_id" data-col>${lista.map((e) => `<option value="${e.id}" ${e.id === col ? 'selected' : ''}>${esc(e.nome)} · turma ${e.turma}</option>`).join('')}</select></label>
+     <label>${tipo === 'domingo' ? 'Domingo que você quer folgar' : 'Dia que você quer folgar'}<select name="dia_folga">${opt(o.folga)}</select></label>
+     <label>${tipo === 'domingo' ? 'Domingo que você trabalha no lugar' : 'Dia que você cobre o colega'}<select name="dia_cobre">${opt(o.cobre)}</select></label>`;
+  }
+  const meus = ST.trocas.filter((x) => x.de_id === id || x.para_id === id);
+  return shell('trocas', `<div class="head"><div><h1>Trocas</h1><p class="mut" style="margin-top:6px">Peça para trocar uma folga, trocar um domingo com alguém da outra turma ou mudar o horário de um dia.</p></div></div>
+  <div class="grid2">
+   <form class="panel formg" id="fTroca" novalidate>
+    <div class="radio" role="radiogroup" aria-label="Tipo de pedido">${[['folga', 'Trocar folga'], ['domingo', 'Trocar domingo'], ['horario', 'Mudar horário']].map(([v, l]) => `<label><input type="radio" name="tipo" value="${v}" ${tipo === v ? 'checked' : ''}>${l}</label>`).join('')}</div>
+    ${form}
+    <label>Observação (opcional)<input name="obs" maxlength="200"></label>
+    <p class="err" id="trErr" role="alert"></p>
+    <button class="btn pri" type="submit">Enviar pedido</button>
+   </form>
+   <div class="panel"><h2>Seus pedidos</h2>${meus.length ? `<div class="list" style="margin-top:10px">${meus.map(reqRow).join('')}</div>` : '<p class="mut" style="margin-top:6px">Nenhum pedido ainda.</p>'}</div>
+  </div>`);
+}
+function equipe() {
+  if (!gestao()) return nao();
+  const h = H(), mes = hoje();
+  const card = (p) => `<div class="panel"><div class="row sp" style="margin-bottom:6px"><h2 class="d${p}">Turma ${p} · <span class="mono">${h[p].join('–')}</span></h2><span class="note">Domingo das ${h.especial.join(' às ')}, ${p === E.cfg.turma_domingo_par ? 'nas semanas pares' : 'nas semanas ímpares'}</span></div>
+   <div class="list">${ST.funcionarios.filter((e) => e.turma === p).map((e) => `<div class="row sp"><div><b>${esc(e.nome)}</b>${e.ativo ? '' : ' <span class="chip">inativo</span>'}<div class="note">Folga fixa: ${WDL[e.folga_fixa]}</div></div><button class="btn sm" data-edfunc="${e.id}">Editar</button></div>`).join('') || '<p class="mut">Ninguém nesta turma.</p>'}</div></div>`;
+  return shell('equipe', `<div class="head"><div><h1>Equipe e regras</h1><p class="mut" style="margin-top:6px">Turmas, folgas fixas e horários. Mudanças valem para a escala inteira.</p></div><button class="btn pri" data-act="novofunc">Novo funcionário</button></div>
+  <div class="stack">
+   ${card('A')}${card('B')}
+   <form class="panel formg" id="fHor"><h3>Horários</h3>
+    <div class="grid2" style="grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr))">
+     ${[['A', 'Turma A'], ['B', 'Turma B'], ['especial', 'Domingo e feriado']].map(([k, l]) => `<div class="row" style="flex-wrap:nowrap"><label style="flex:1">${l} · entrada<input type="time" name="${k}_ini" value="${h[k][0]}"></label><label style="flex:1">saída<input type="time" name="${k}_fim" value="${h[k][1]}"></label></div>`).join('')}
+    </div>
+    <label style="max-width:320px">Turma no domingo desta semana<select name="tdom">${['A', 'B'].map((t) => `<option ${E.turmaDomingo(addD(monday(hoje()), 6)) === t ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
+    <p class="err" id="horErr" role="alert"></p>
+    <div><button class="btn" type="submit">Salvar regras</button></div>
+   </form>
+   <div class="panel"><h3>Domingos extras em ${MESL[mes.getMonth()]}</h3><p class="mut" style="margin:6px 0 12px">Para lançar como extra na folha. Já conta as trocas aprovadas.</p><div class="list">${ativos().map((e) => `<div class="row sp"><span><span class="dot ${e.turma}"></span> ${esc(e.nome)}</span><b class="mono">${E.extras(e.id, mes.getFullYear(), mes.getMonth())}</b></div>`).join('') || '<p class="mut">Sem funcionários.</p>'}</div></div>
+   <div class="panel"><h3>Confere a cobertura</h3><p class="mut" style="margin:6px 0 12px">Próximas duas semanas. Número em vermelho mostra dia com gente de menos.</p>${board(monday(hoje()), 14, true)}</div>
+  </div>`);
+}
+function usuarios() {
+  if (papel() !== 'master') return nao();
+  const us = USERS || [];
+  return shell('usuarios', `<div class="head"><div><h1>Usuários</h1><p class="mut" style="margin-top:6px">Login com nome de usuário ou e-mail. O e-mail é opcional e não precisa de confirmação.</p></div><button class="btn pri" data-act="novouser">Novo usuário</button></div>
+  <div class="panel"><div class="list">${us.map((u) => `<div class="row sp"><div><b>${esc(u.nome)}</b> <span class="chip">${PAPEL[u.papel]}</span>${u.ativo ? '' : ' <span class="chip">bloqueado</span>'}<div class="note mono">@${esc(u.login)}${u.email ? ` · ${esc(u.email)}` : ' · sem e-mail'}${u.funcionario_id && func(u.funcionario_id) ? ` · ${esc(first(func(u.funcionario_id).nome))}` : ''}</div></div>${u.id === ST.me.id ? '<span class="note">Você</span>' : `<div class="row"><button class="btn sm" data-reset="${u.id}">Redefinir senha</button><button class="btn sm ghost" data-ativo="${u.id}" data-v="${u.ativo ? 0 : 1}">${u.ativo ? 'Bloquear' : 'Desbloquear'}</button></div>`}</div>`).join('')}</div></div>`);
+}
+function conta() {
+  return shell('conta', `<div class="head"><div><h1>Minha conta</h1><p class="mut mono" style="margin-top:6px">@${esc(ST.me.login)}${ST.me.email ? ` · ${esc(ST.me.email)}` : ''}</p></div></div>
+  <form class="panel formg" id="fSenha" style="max-width:460px" novalidate><h3>Trocar senha</h3>
+   <label>Senha atual<input type="password" name="atual" autocomplete="current-password" required></label>
+   <label>Nova senha<input type="password" name="nova" autocomplete="new-password" minlength="6" required></label>
+   <p class="err" id="senhaErr" role="alert"></p>
+   <div><button class="btn pri" type="submit">Salvar senha</button></div>
+  </form>
+  <button class="btn" data-act="sair" style="margin-top:16px">Sair</button>`);
+}
+function nao() {
+  const corpo = `<div class="solo" style="min-height:60vh"><div class="card" style="text-align:center">
+   <svg width="120" height="64" viewBox="0 0 120 64" aria-hidden="true"><g>${[0, 1, 2, 3, 4, 5, 6].map((i) => `<rect x="${4 + i * 16.5}" y="10" width="13" height="44" rx="3" fill="${i === 3 ? 'none' : 'var(--sf2)'}" stroke="var(--line)" ${i === 3 ? 'stroke-dasharray="3 3"' : ''}/>`).join('')}</g></svg>
+   <h1 style="font-size:24px;margin-top:10px">Esse dia não está na escala</h1><p class="mut" style="margin-top:8px">A página que você abriu não existe ou mudou de lugar.</p>
+   <a class="btn pri" href="#inicio" style="display:inline-flex;align-items:center;text-decoration:none;margin-top:18px">Voltar para o início</a></div></div>`;
+  return ST ? shell('', corpo) : corpo;
+}
+function erro(msg) {
+  return `<div class="solo"><div class="card"><div class="row" style="margin-bottom:14px">${logo}<strong>Escala 5x2</strong></div>
+   <h1 style="font-size:24px">A escala não carregou</h1><p class="mut" style="margin-top:8px">${esc(msg || 'Algo deu errado do nosso lado.')} Seus dados estão salvos.</p>
+   <div class="row" style="margin-top:18px"><button class="btn pri" data-act="recarregar">Tentar de novo</button></div>
+   <div class="ver">${SIG}<br><span class="mono">${VER}</span></div></div></div>`;
+}
+
+/* ---------- render ---------- */
+const ROUTES = { inicio, escala, feriados, trocas, equipe, usuarios, conta };
+let carregando = null;
+async function render() {
+  const r = (location.hash || '#inicio').slice(1) || 'inicio';
+  const app = $('#app');
+  if (r === 'login') { app.innerHTML = login(); setTimeout(() => { const i = $('#fLogin [name=login]'); if (i) i.focus(); }, 0); return; }
+  if (!ST) {
+    try { carregando = carregando || carregar(); await carregando; }
+    catch (e) { carregando = null; if (!ST && location.hash !== '#login') app.innerHTML = erro(e.message); return; }
+    carregando = null;
+  }
+  app.innerHTML = (ROUTES[r] || nao)();
+  window.scrollTo(0, 0);
+}
+async function recarregar() { await carregar(); render(); }
+async function acao(fn, ok) {
+  try { await fn(); await recarregar(); if (ok) toast(ok); }
+  catch (e) { toast(e.message); }
+}
+
+/* ---------- diálogos ---------- */
+function dialogo(html, onSubmit) {
+  const d = $('#dlg');
+  d.innerHTML = `<form method="dialog" class="formg" novalidate>${html}<p class="err" role="alert"></p><div class="row" style="justify-content:flex-end"><button class="btn" value="cancel" formnovalidate>Cancelar</button><button class="btn pri" value="ok">Salvar</button></div></form>`;
+  const f = d.querySelector('form');
+  f.addEventListener('submit', async (ev) => {
+    if (ev.submitter && ev.submitter.value === 'cancel') return;
+    ev.preventDefault();
+    try { await onSubmit(new FormData(f)); d.close(); }
+    catch (e) { f.querySelector('.err').textContent = e.message; }
+  });
+  if (d.showModal) d.showModal(); else d.setAttribute('open', '');
+  const i = f.querySelector('input,select'); if (i) i.focus();
+}
+const selFolga = (v) => `<select name="folga_fixa">${[1, 2, 3, 4, 5, 6].map((n) => `<option value="${n}" ${Number(v) === n ? 'selected' : ''}>${WDL[n]}</option>`).join('')}</select>`;
+const selTurma = (v) => `<select name="turma">${['A', 'B'].map((t) => `<option value="${t}" ${v === t ? 'selected' : ''}>Turma ${t} · ${hTurma(t)}</option>`).join('')}</select>`;
+
+/* ---------- eventos ---------- */
+document.addEventListener('click', async (ev) => {
+  const t = ev.target.closest('button,a'); if (!t) return;
+  const d = t.dataset;
+  if (d.act === 'sair') { await api('POST', '/api/logout').catch(() => {}); ST = null; go('login'); return; }
+  if (d.act === 'recarregar') { ST = null; render(); return; }
+  if (d.view) { UI.view = d.view; render(); return; }
+  if (d.nav !== undefined) { const n = Number(d.nav); UI.anchor = n === 0 ? monday(hoje()) : UI.view === 'semana' ? addD(UI.anchor, 7 * n) : new Date(UI.anchor.getFullYear(), UI.anchor.getMonth() + n, 1); render(); return; }
+  if (d.hol) { acao(() => api('POST', '/api/escolhas', { data: d.hol, vai: d.v === '1' }), d.v === '1' ? 'Marcado: você vai trabalhar' : 'Marcado: você não vai'); return; }
+  if (d.vesp) { const v = ST.vesperas.find((x) => x.data === d.vesp); acao(() => api('PUT', `/api/vesperas/${d.vesp}`, { turma: d.v }), `${v ? v.nome : 'Véspera'}: turma ${d.v} trabalha`); return; }
+  if (d.tr) { const msg = { aceitar: 'Você aceitou. Agora vai para a gestão aprovar.', recusar: 'Pedido recusado', aprovar: 'Aprovado e lançado na escala', cancelar: 'Pedido cancelado' }[d.tr]; t.disabled = true; acao(() => api('POST', `/api/trocas/${d.id}/${d.tr}`), msg); return; }
+  if (d.delhol) { if (confirm('Remover este feriado da escala?')) acao(() => api('DELETE', `/api/feriados/${d.delhol}`), 'Feriado removido'); return; }
+  if (d.act === 'addhol') {
+    dialogo(`<h2>Adicionar feriado</h2><label>Data<input type="date" name="data" required></label><label>Nome<input name="nome" maxlength="80" required></label><label>Tipo<select name="tipo"><option>nacional</option><option>estadual</option><option>municipal</option><option>ponto facultativo</option></select></label>`,
+      async (fd) => { await api('POST', '/api/feriados', Object.fromEntries(fd)); await recarregar(); toast('Feriado adicionado'); });
+    return;
+  }
+  if (d.act === 'novofunc') {
+    dialogo(`<h2>Novo funcionário</h2><label>Nome<input name="nome" required></label><label>Turma${selTurma('A')}</label><label>Folga fixa${selFolga(1)}</label>
+     <h3 style="margin-top:6px">Login</h3><label>Usuário<input name="login" autocapitalize="none" spellcheck="false" placeholder="ex.: ana.souza"></label><label>E-mail (opcional)<input name="email" type="email"></label><label>Senha inicial<input name="senha" type="text" minlength="6"></label>`,
+      async (fd) => { const b = Object.fromEntries(fd); if (!b.login) { delete b.login; delete b.senha; delete b.email; } await api('POST', '/api/funcionarios', b); await recarregar(); toast('Funcionário cadastrado'); });
+    return;
+  }
+  if (d.edfunc) {
+    const f = func(d.edfunc);
+    dialogo(`<h2>Editar ${esc(first(f.nome))}</h2><label>Nome<input name="nome" value="${esc(f.nome)}" required></label><label>Turma${selTurma(f.turma)}</label><label>Folga fixa${selFolga(f.folga_fixa)}</label><label class="row" style="display:flex;gap:8px"><input type="checkbox" name="ativo" style="width:auto;min-height:0" ${f.ativo ? 'checked' : ''}> Ativo na escala</label>`,
+      async (fd) => { await api('PUT', `/api/funcionarios/${f.id}`, { nome: fd.get('nome'), turma: fd.get('turma'), folga_fixa: fd.get('folga_fixa'), ativo: fd.get('ativo') === 'on' }); await recarregar(); toast('Alterações salvas'); });
+    return;
+  }
+  if (d.act === 'novouser') {
+    const semLogin = ST.funcionarios.filter((f) => !(USERS || []).some((u) => u.funcionario_id === f.id));
+    dialogo(`<h2>Novo usuário</h2><label>Nome<input name="nome" required></label><label>Usuário<input name="login" autocapitalize="none" spellcheck="false" required></label><label>E-mail (opcional)<input name="email" type="email"></label><label>Senha inicial<input name="senha" type="text" minlength="6" required></label>
+     <label>Papel<select name="papel"><option value="funcionario">Funcionário</option><option value="gestor">Gestão</option><option value="master">Administrador Master</option></select></label>
+     <label>Funcionário ligado (só para papel Funcionário)<select name="funcionario_id"><option value="">—</option>${semLogin.map((f) => `<option value="${f.id}">${esc(f.nome)}</option>`).join('')}</select></label>`,
+      async (fd) => { const b = Object.fromEntries(fd); b.funcionario_id = b.funcionario_id ? Number(b.funcionario_id) : null; await api('POST', '/api/usuarios', b); await recarregar(); toast('Usuário criado'); });
+    return;
+  }
+  if (d.reset) {
+    dialogo(`<h2>Redefinir senha</h2><label>Nova senha<input name="senha" type="text" minlength="6" required></label><p class="note">Passe a senha nova para a pessoa. Ela pode trocar depois em Conta.</p>`,
+      async (fd) => { await api('PUT', `/api/usuarios/${d.reset}`, { senha: fd.get('senha') }); toast('Senha redefinida'); });
+    return;
+  }
+  if (d.ativo) { acao(() => api('PUT', `/api/usuarios/${d.ativo}`, { ativo: d.v === '1' }), d.v === '1' ? 'Usuário desbloqueado' : 'Usuário bloqueado'); return; }
+});
+document.addEventListener('change', (ev) => {
+  const t = ev.target;
+  if (t.name === 'tipo' && t.closest('#fTroca')) { UI.tipo = t.value; UI.col = null; render(); }
+  if (t.hasAttribute('data-col')) { UI.col = t.value; render(); }
+});
+document.addEventListener('submit', async (ev) => {
+  const f = ev.target;
+  if (f.id === 'fLogin') {
+    ev.preventDefault();
+    const b = f.querySelector('button'), errEl = $('#loginErr'); errEl.textContent = ''; b.disabled = true;
+    try { await api('POST', '/api/login', Object.fromEntries(new FormData(f))); ST = null; go('inicio'); }
+    catch (e) { errEl.textContent = e.message; b.disabled = false; }
+  }
+  if (f.id === 'fTroca') {
+    ev.preventDefault();
+    const b = Object.fromEntries(new FormData(f)), errEl = $('#trErr');
+    if (b.para_id) b.para_id = Number(b.para_id);
+    try { await api('POST', '/api/trocas', b); await recarregar(); toast(b.tipo === 'horario' ? 'Pedido enviado para a gestão' : `Pedido enviado para ${first(func(b.para_id).nome)}`); }
+    catch (e) { errEl.textContent = e.message; }
+  }
+  if (f.id === 'fHor') {
+    ev.preventDefault();
+    const fd = new FormData(f), h = {};
+    for (const k of ['A', 'B', 'especial']) h[k] = [fd.get(`${k}_ini`), fd.get(`${k}_fim`)];
+    // turma do domingo desta semana -> turma da semana de referência
+    const semanaAtual = Math.round((monday(hoje()) - monday(fromIso(E.cfg.referencia))) / 864e5 / 7);
+    const escolhida = fd.get('tdom'), outra = escolhida === 'A' ? 'B' : 'A';
+    const turma_domingo_par = ((semanaAtual % 2) + 2) % 2 === 0 ? escolhida : outra;
+    try { await api('PUT', '/api/config', { horarios: h, turma_domingo_par }); await recarregar(); toast('Regras salvas'); }
+    catch (e) { $('#horErr').textContent = e.message; }
+  }
+  if (f.id === 'fSenha') {
+    ev.preventDefault();
+    try { await api('PUT', '/api/me/senha', Object.fromEntries(new FormData(f))); f.reset(); toast('Senha trocada'); }
+    catch (e) { $('#senhaErr').textContent = e.message; }
+  }
+});
+window.addEventListener('hashchange', render);
+window.addEventListener('error', () => { if (!$('#app').innerHTML.trim()) $('#app').innerHTML = erro(); });
+
+/* ---------- PWA: service worker e aviso de nova versão ---------- */
+function avisoAtualizacao(worker) {
+  $('#updBox').innerHTML = `<div class="upd panel" role="dialog" aria-label="Nova versão disponível"><div class="row" style="align-items:flex-start;flex-wrap:nowrap">${logo}<div><b>Nova versão da escala</b><p class="mut" style="font-size:14px;margin-top:4px">Atualize para ver as últimas mudanças. Leva um segundo.</p></div></div><div class="row" style="margin-top:12px;justify-content:flex-end"><button class="btn sm" data-upd="depois">Depois</button><button class="btn sm pri" data-upd="agora">Atualizar agora</button></div></div>`;
+  $('#updBox').onclick = (e) => {
+    const b = e.target.closest('[data-upd]'); if (!b) return;
+    if (b.dataset.upd === 'agora') worker.postMessage({ tipo: 'ATUALIZAR' });
+    $('#updBox').innerHTML = '';
+  };
+}
+if ('serviceWorker' in navigator) {
+  let recarregou = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (!recarregou) { recarregou = true; location.reload(); } });
+  window.addEventListener('load', async () => {
+    try {
+      const reg = await navigator.serviceWorker.register('/sw.js');
+      if (reg.waiting && navigator.serviceWorker.controller) avisoAtualizacao(reg.waiting);
+      reg.addEventListener('updatefound', () => {
+        const w = reg.installing;
+        w && w.addEventListener('statechange', () => { if (w.state === 'installed' && navigator.serviceWorker.controller) avisoAtualizacao(w); });
+      });
+      setInterval(() => reg.update().catch(() => {}), 30 * 60e3);
+    } catch { /* sem service worker, o app funciona igual */ }
+  });
+}
+
+render();
+})();
