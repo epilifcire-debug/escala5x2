@@ -157,17 +157,49 @@ function shell(route, body) {
 
 /* ---------- login ---------- */
 function login() {
-  return `<div class="solo"><div class="card">
-  ${btnTema()}<div class="logo-full"><img class="tl" src="/icons/logo-claro.webp" width="520" height="612" alt="Escala de Trabalho, gestão de turnos"><img class="td" src="/icons/logo-escuro.webp" width="520" height="612" alt="Escala de Trabalho, gestão de turnos"></div>
-  <h1 class="sr">Escala 5x2</h1><p class="mut" style="font-size:14px;text-align:center;margin-bottom:14px">Entre para ver sua escala</p>
-  <form id="fLogin" class="formg" novalidate>
-   <label>Usuário ou e-mail<input name="login" autocomplete="username" autocapitalize="none" spellcheck="false" required></label>
-   <label>Senha<input name="senha" type="password" autocomplete="current-password" required></label>
-   <p class="err" id="loginErr" role="alert"></p>
-   <button class="btn pri" type="submit">Entrar</button>
-  </form>
-  <p class="note" style="margin-top:14px">Esqueceu a senha? Peça para a gestão redefinir.</p>
-  <div class="ver">${SIG}<br><span class="mono">${VER}</span></div></div></div>`;
+  return `<div class="auth"><div class="auth-card">
+  <section class="auth-hero" aria-hidden="true">
+   <div class="auth-brand"><span class="auth-badge"><img src="/icons/simbolo-claro.webp" width="128" height="128" alt=""></span><b>Escala 5x2</b></div>
+   <div class="auth-hi"><p class="auth-t">QUE BOM<br>TE VER</p><p class="auth-s">Sua escala, suas folgas e as trocas da equipe num só lugar.</p></div>
+   <i class="esfera e1"></i><i class="esfera e2"></i>
+  </section>
+  <section class="auth-form">
+   ${btnTema()}
+   <div class="logo-full"><img class="tl" src="/icons/logo-claro.webp" width="520" height="612" alt="Escala de Trabalho, gestão de turnos"><img class="td" src="/icons/logo-escuro.webp" width="520" height="612" alt="Escala de Trabalho, gestão de turnos"></div>
+   <h1 class="sr">Escala 5x2</h1>
+   <h2 class="auth-h">Entrar</h2><p class="mut auth-sub">Use o usuário ou o e-mail que a gestão cadastrou.</p>
+   <form id="fLogin" class="formg" novalidate>
+    <label>Usuário ou e-mail<input name="login" autocomplete="username" autocapitalize="none" spellcheck="false" required></label>
+    <label>Senha<input name="senha" type="password" autocomplete="current-password" required></label>
+    <p class="err" id="loginErr" role="alert"></p>
+    <button class="btn pri" type="submit">Entrar</button>
+   </form>
+   <p class="note" style="margin-top:14px">Esqueceu a senha? Peça para a gestão redefinir.</p>
+   <div class="ver">${SIG}<br><span class="mono">${VER}</span></div>
+  </section>
+  <i class="esfera e3" aria-hidden="true"></i></div></div>`;
+}
+
+/* entrada com onda: a onda azul cobre a tela, o painel carrega por baixo e a onda passa revelando o painel */
+const esperar = (ms) => new Promise((r) => setTimeout(r, ms));
+async function entrarComOnda() {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) { ST = null; go('inicio'); return; }
+  const w = document.createElement('div');
+  w.className = 'onda-wrap'; w.setAttribute('aria-hidden', 'true');
+  w.innerHTML = '<div class="onda"><i class="esfera o1"></i><i class="esfera o2"></i></div><p class="onda-txt"></p>';
+  document.body.appendChild(w);
+  void w.offsetWidth;
+  w.classList.add('cobre');
+  ST = null; go('inicio');
+  await esperar(750);
+  for (let i = 0; i < 60 && !$('#app main'); i++) await esperar(50);
+  const nome = ST && ST.me ? String(ST.me.nome || '').split(' ')[0] : '';
+  w.querySelector('.onda-txt').textContent = nome ? `Olá, ${nome}` : 'Olá';
+  w.classList.add('fala');
+  await esperar(550);
+  w.classList.remove('fala'); w.classList.add('sai');
+  await esperar(850);
+  w.remove();
 }
 
 /* ---------- peças ---------- */
@@ -501,7 +533,7 @@ document.addEventListener('submit', async (ev) => {
   if (f.id === 'fLogin') {
     ev.preventDefault();
     const b = f.querySelector('button'), errEl = $('#loginErr'); errEl.textContent = ''; b.disabled = true;
-    try { await api('POST', '/api/login', Object.fromEntries(new FormData(f))); ST = null; go('inicio'); }
+    try { await api('POST', '/api/login', Object.fromEntries(new FormData(f))); entrarComOnda(); }
     catch (e) { errEl.textContent = e.message; b.disabled = false; }
   }
   if (f.id === 'fTroca') {
