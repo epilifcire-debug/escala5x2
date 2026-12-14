@@ -7,7 +7,7 @@ by: [efcsys](https://www.efcsys.com)
 ## Regras da escala
 
 - Turma A trabalha das 10:00 às 16:00 e turma B das 16:00 às 22:00 (ajustável em Equipe).
-- De segunda a sábado cada pessoa trabalha 5 dias e tem uma folga fixa. O domingo é a segunda folga.
+- De segunda a sábado cada pessoa trabalha 5 dias e tem uma folga fixa, de segunda a quinta, num dia só dela (duas pessoas nunca folgam no mesmo dia). O domingo é a segunda folga.
 - Aos domingos uma turma trabalha das 14:00 às 20:00 como dia extra, fora do 5x2, alternando toda semana. O app conta os domingos extras de cada um no mês.
 - Feriado é opcional: quem estaria na escala marca se vai. Quem vai faz das 14:00 às 20:00.
 - Vésperas de Natal e Ano Novo: só uma turma trabalha, no horário dela. A gestão escolhe qual.

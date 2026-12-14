@@ -28,6 +28,8 @@ CREATE TABLE IF NOT EXISTS usuarios (
 );
 -- Muda quando a senha é trocada ou redefinida: as sessões antigas deixam de valer.
 ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS sessao_v INT NOT NULL DEFAULT 0;
+-- Regra da empresa: duas pessoas não folgam no mesmo dia (folgas de segunda a quinta).
+CREATE UNIQUE INDEX IF NOT EXISTS funcionarios_folga_uq ON funcionarios (folga_fixa) WHERE ativo;
 CREATE UNIQUE INDEX IF NOT EXISTS usuarios_login_uq ON usuarios (lower(login));
 CREATE UNIQUE INDEX IF NOT EXISTS usuarios_email_uq ON usuarios (lower(email)) WHERE email IS NOT NULL AND email <> '';
 

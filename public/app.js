@@ -345,7 +345,7 @@ function escala() {
    <button class="btn sm" data-nav="-1" aria-label="Anterior">‹</button><button class="btn sm" data-nav="0">Hoje</button><button class="btn sm" data-nav="1" aria-label="Próximo">›</button></div></div>
   ${board(start, days, UI.view === 'mes')}
   <div class="legend"><span><i style="background:var(--sf)"></i><b style="color:var(--ac)">T</b> trabalho</span><span><i style="background:var(--sf)"></i><b style="color:var(--ac)">D</b> domingo extra, ${H().especial.join('–')}</span><span><i class="hatch"></i>folga, <b>×</b> empresa fechada</span><span><i style="background:var(--warnsoft)"></i>feriado: <b>F✓</b> trabalha, <b>?</b> vaga aberta, <b>V?</b> véspera sem turma escolhida</span><span><span class="dot A"></span> turma A, ${hTurma('A')} <span class="dot B" style="margin-left:8px"></span> turma B, ${hTurma('B')}</span></div>
-  <div class="panel" style="margin-top:20px"><h3>Como a escala gira</h3><p class="mut" style="margin-top:6px;max-width:70ch">A turma A trabalha das ${H().A.join(' às ')} e a turma B das ${H().B.join(' às ')}. De segunda a sábado cada pessoa trabalha 5 dias e tem uma folga fixa; o domingo é a segunda folga. Aos domingos uma turma trabalha das ${H().especial.join(' às ')} como dia extra, fora do 5x2, e a outra folga, alternando toda semana. Quem for trabalhar no feriado também faz das ${H().especial.join(' às ')}. O domingo pode ser trocado com alguém da outra turma. Nas vésperas de Natal e Ano Novo (24/12 e 31/12) só uma turma trabalha, das ${H().vespera.join(" às ")}, e a gestão escolhe qual.</p></div>`);
+  <div class="panel" style="margin-top:20px"><h3>Como a escala gira</h3><p class="mut" style="margin-top:6px;max-width:70ch">A turma A trabalha das ${H().A.join(' às ')} e a turma B das ${H().B.join(' às ')}. De segunda a sábado cada pessoa trabalha 5 dias e tem uma folga fixa, de segunda a quinta, num dia só dela, para nunca faltarem duas pessoas no mesmo dia; o domingo é a segunda folga. Aos domingos uma turma trabalha das ${H().especial.join(' às ')} como dia extra, fora do 5x2, e a outra folga, alternando toda semana. Quem for trabalhar no feriado também faz das ${H().especial.join(' às ')}. O domingo pode ser trocado com alguém da outra turma. Nas vésperas de Natal e Ano Novo (24/12 e 31/12) só uma turma trabalha, das ${H().vespera.join(" às ")}, e a gestão escolhe qual.</p></div>`);
 }
 function vespRow(v, mine) {
   const x = fromIso(v.data), t = v.turma, f = meFid() && func(meFid());
@@ -455,7 +455,7 @@ function equipe() {
   return shell('equipe', `<div class="head"><div><h1>Equipe e regras</h1><p class="mut" style="margin-top:6px">Turmas, folgas fixas e horários. Mudanças valem para a escala inteira.</p></div><button class="btn pri" data-act="novofunc">Novo funcionário</button></div>
   <div class="stack">
    <form class="stack" id="fTurmas" novalidate>
-    <p class="mut">Marque quem trabalha em cada horário e salve. Quem entra agora ganha uma folga fixa, que você muda em Editar. Quem ficar sem marcação sai da escala.</p>
+    <p class="mut">Marque quem trabalha em cada horário e salve. Cada pessoa folga num dia diferente, de segunda a quinta. Quem entra agora fica com o primeiro dia livre, e você muda em Editar. Quem ficar sem marcação sai da escala.</p>
     ${card('A')}${card('B')}
     <p class="err" id="turErr" role="alert"></p>
     <div><button class="btn pri" type="submit">Salvar turmas</button></div>
@@ -538,7 +538,13 @@ function dialogo(html, onSubmit) {
   if (d.showModal) d.showModal(); else d.setAttribute('open', '');
   const i = f.querySelector('input,select'); if (i) i.focus();
 }
-const selFolga = (v) => `<select name="folga_fixa">${[1, 2, 3, 4, 5, 6].map((n) => `<option value="${n}" ${Number(v) === n ? 'selected' : ''}>${WDL[n]}</option>`).join('')}</select>`;
+// Folga de segunda a quinta, um dia por pessoa: o dia de quem já folga aparece com o nome e fica bloqueado.
+const selFolga = (v, meuId) => {
+  const dono = (n) => ativos().find((e) => Number(e.folga_fixa) === n && e.id !== meuId);
+  const livre = [1, 2, 3, 4].find((n) => !dono(n));
+  const sel = v && !dono(Number(v)) ? Number(v) : livre;
+  return `<select name="folga_fixa">${[1, 2, 3, 4].map((n) => { const o = dono(n); return `<option value="${n}" ${o ? 'disabled' : ''} ${sel === n ? 'selected' : ''}>${WDL[n]}${o ? ` · ${esc(first(o.nome))}` : ''}</option>`; }).join('')}</select>`;
+};
 const selTurma = (v) => `<select name="turma">${['A', 'B'].map((t) => `<option value="${t}" ${v === t ? 'selected' : ''}>Turma ${t} · ${hTurma(t)}</option>`).join('')}</select>`;
 
 /* ---------- eventos ---------- */
@@ -562,14 +568,14 @@ document.addEventListener('click', async (ev) => {
     return;
   }
   if (d.act === 'novofunc') {
-    dialogo(`<h2>Novo funcionário</h2><label>Nome<input name="nome" required></label><label>Turma${selTurma('A')}</label><label>Folga fixa${selFolga(1)}</label>
+    dialogo(`<h2>Novo funcionário</h2><label>Nome<input name="nome" required></label><label>Turma${selTurma('A')}</label><label>Folga fixa${selFolga(null)}</label>
      <h3 style="margin-top:6px">Login</h3><label>Usuário<input name="login" autocapitalize="none" spellcheck="false" placeholder="ex.: ana.souza"></label><label>E-mail (opcional)<input name="email" type="email"></label><label>Senha inicial<input name="senha" type="text" minlength="6"></label>`,
       async (fd) => { const b = Object.fromEntries(fd); if (!b.login) { delete b.login; delete b.senha; delete b.email; } await api('POST', '/api/funcionarios', b); await recarregar(); toast('Funcionário cadastrado'); });
     return;
   }
   if (d.edfunc) {
     const f = func(d.edfunc);
-    dialogo(`<h2>Editar ${esc(first(f.nome))}</h2><label>Nome<input name="nome" value="${esc(f.nome)}" required></label><label>Turma${selTurma(f.turma)}</label><label>Folga fixa${selFolga(f.folga_fixa)}</label><label class="row" style="display:flex;gap:8px"><input type="checkbox" name="ativo" style="width:auto;min-height:0" ${f.ativo ? 'checked' : ''}> Ativo na escala</label>`,
+    dialogo(`<h2>Editar ${esc(first(f.nome))}</h2><label>Nome<input name="nome" value="${esc(f.nome)}" required></label><label>Turma${selTurma(f.turma)}</label><label>Folga fixa${selFolga(f.folga_fixa, f.id)}</label><label class="row" style="display:flex;gap:8px"><input type="checkbox" name="ativo" style="width:auto;min-height:0" ${f.ativo ? 'checked' : ''}> Ativo na escala</label>`,
       async (fd) => { await api('PUT', `/api/funcionarios/${f.id}`, { nome: fd.get('nome'), turma: fd.get('turma'), folga_fixa: fd.get('folga_fixa'), ativo: fd.get('ativo') === 'on' }); await recarregar(); toast('Alterações salvas'); });
     return;
   }

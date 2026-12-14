@@ -332,41 +332,57 @@ app.put('/api/turmas', gestao, async (req, res, next) => {
   const todos = [...A, ...B].map(String);
   if (new Set(todos).size !== todos.length) return res.status(400).json({ erro: 'Cada pessoa fica em um horário só.' });
   const client = await pool.connect();
+  const sair = async (status, erro) => { await client.query('ROLLBACK'); return res.status(status).json({ erro }); };
   try {
     await client.query('BEGIN');
     await client.query("SELECT pg_advisory_xact_lock(hashtext('turmas'))");
-    const ficam = [];
-    // Folga fixa de quem entra agora: o dia da semana com menos gente de folga naquela turma.
-    const folgaLivre = async (turma) => {
-      const { rows } = await client.query('SELECT folga_fixa, count(*)::int AS n FROM funcionarios WHERE ativo AND turma=$1 GROUP BY folga_fixa', [turma]);
-      const uso = new Map(rows.map((r) => [r.folga_fixa, r.n]));
-      return [1, 2, 3, 4, 5, 6].sort((a, b) => (uso.get(a) || 0) - (uso.get(b) || 0) || a - b)[0];
+    // Primeiro sai quem não foi marcado, para liberar o dia de folga dessas pessoas.
+    const fIds = todos.filter((k) => k[0] === 'f').map((k) => Number(k.slice(1)));
+    await client.query('UPDATE funcionarios SET ativo=FALSE WHERE ativo AND NOT (id = ANY($1::int[]))', [fIds]);
+    // Folga fixa de quem entra: o primeiro dia de segunda a quinta sem ninguém de folga.
+    const folgaLivre = async (semId) => {
+      const { rows } = await client.query('SELECT folga_fixa FROM funcionarios WHERE ativo AND id <> $1', [semId || 0]);
+      const usados = new Set(rows.map((r) => Number(r.folga_fixa)));
+      return [1, 2, 3, 4].find((d) => !usados.has(d)) || null;
     };
+    const semDia = () => sair(409, 'Já tem uma pessoa de folga em cada dia de segunda a quinta. Tire alguém da escala para entrar outra pessoa.');
     for (const [turma, lista] of [['A', A], ['B', B]]) {
       for (const k of lista.map(String)) {
         const id = Number(k.slice(1));
         if (k[0] === 'f') {
-          const r = await client.query('UPDATE funcionarios SET turma=$1, ativo=TRUE WHERE id=$2', [turma, id]);
-          if (!r.rowCount) { await client.query('ROLLBACK'); return res.status(404).json({ erro: 'Funcionário não encontrado. Atualize a página.' }); }
-          ficam.push(id);
+          const f = (await client.query('SELECT folga_fixa, ativo FROM funcionarios WHERE id=$1 FOR UPDATE', [id])).rows[0];
+          if (!f) return sair(404, 'Funcionário não encontrado. Atualize a página.');
+          let folga = Number(f.folga_fixa);
+          if (!f.ativo || folga > 4) {
+            // Quem volta para a escala, ou tinha folga fora de segunda a quinta, mantém o dia se estiver livre.
+            const ocupado = (await client.query('SELECT 1 FROM funcionarios WHERE ativo AND folga_fixa=$1 AND id<>$2', [folga, id])).rowCount;
+            if (ocupado || folga > 4) folga = await folgaLivre(id);
+            if (!folga) return semDia();
+          }
+          await client.query('UPDATE funcionarios SET turma=$1, folga_fixa=$2, ativo=TRUE WHERE id=$3', [turma, folga, id]);
         } else {
           const u = (await client.query("SELECT nome FROM usuarios WHERE id=$1 AND papel='funcionario' AND funcionario_id IS NULL FOR UPDATE", [id])).rows[0];
-          if (!u) { await client.query('ROLLBACK'); return res.status(404).json({ erro: 'Login não encontrado ou já está numa turma. Atualize a página.' }); }
-          const f = await client.query('INSERT INTO funcionarios (nome, turma, folga_fixa) VALUES ($1,$2,$3) RETURNING id', [u.nome, turma, await folgaLivre(turma)]);
+          if (!u) return sair(404, 'Login não encontrado ou já está numa turma. Atualize a página.');
+          const folga = await folgaLivre();
+          if (!folga) return semDia();
+          const f = await client.query('INSERT INTO funcionarios (nome, turma, folga_fixa) VALUES ($1,$2,$3) RETURNING id', [u.nome, turma, folga]);
           await client.query('UPDATE usuarios SET funcionario_id=$1 WHERE id=$2', [f.rows[0].id, id]);
-          ficam.push(f.rows[0].id);
         }
       }
     }
-    await client.query('UPDATE funcionarios SET ativo=FALSE WHERE ativo AND NOT (id = ANY($1::int[]))', [ficam]);
     await client.query('COMMIT');
     res.json({ ok: true });
-  } catch (e) { await client.query('ROLLBACK').catch(() => {}); next(e); }
-  finally { client.release(); }
+  } catch (e) {
+    await client.query('ROLLBACK').catch(() => {});
+    if (e.code === '23505' && e.constraint === 'funcionarios_folga_uq') return res.status(409).json({ erro: FOLGA_OCUPADA });
+    next(e);
+  } finally { client.release(); }
 });
 /* ---------- equipe e regras ---------- */
 const turmaOk = (t) => t === 'A' || t === 'B';
-const folgaOk = (n) => Number.isInteger(Number(n)) && Number(n) >= 1 && Number(n) <= 6;
+// Folga fixa só de segunda (1) a quinta (4).
+const folgaOk = (n) => Number.isInteger(Number(n)) && Number(n) >= 1 && Number(n) <= 4;
+const FOLGA_OCUPADA = 'Já tem alguém de folga nesse dia. Cada pessoa folga num dia diferente, de segunda a quinta.';
 const loginOk = (l) => /^[a-z0-9._-]{3,30}$/i.test(String(l || ''));
 const emailOk = (e) => !e || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(e));
 
@@ -374,7 +390,7 @@ app.post('/api/funcionarios', gestao, async (req, res, next) => {
   const client = await pool.connect();
   try {
     const { nome, turma, folga_fixa, login, email, senha } = req.body;
-    if (!String(nome || '').trim() || !turmaOk(turma) || !folgaOk(folga_fixa)) return res.status(400).json({ erro: 'Informe nome, turma e folga fixa.' });
+    if (!String(nome || '').trim() || !turmaOk(turma) || !folgaOk(folga_fixa)) return res.status(400).json({ erro: 'Informe nome, turma e folga fixa (de segunda a quinta).' });
     if (login && (!loginOk(login) || String(senha || '').length < 6)) return res.status(400).json({ erro: 'O usuário precisa de 3 a 30 letras ou números, e a senha de pelo menos 6 caracteres.' });
     if (!emailOk(email)) return res.status(400).json({ erro: 'Confira o e-mail.' });
     await client.query('BEGIN');
@@ -387,6 +403,7 @@ app.post('/api/funcionarios', gestao, async (req, res, next) => {
     res.json({ ok: true, id: rows[0].id });
   } catch (e) {
     await client.query('ROLLBACK').catch(() => {});
+    if (e.code === '23505' && e.constraint === 'funcionarios_folga_uq') return res.status(409).json({ erro: FOLGA_OCUPADA });
     if (e.code === '23505') return res.status(409).json({ erro: 'Esse usuário ou e-mail já existe.' });
     next(e);
   } finally { client.release(); }
@@ -394,12 +411,15 @@ app.post('/api/funcionarios', gestao, async (req, res, next) => {
 app.put('/api/funcionarios/:id', gestao, async (req, res, next) => {
   try {
     const { nome, turma, folga_fixa, ativo } = req.body;
-    if (!String(nome || '').trim() || !turmaOk(turma) || !folgaOk(folga_fixa)) return res.status(400).json({ erro: 'Informe nome, turma e folga fixa.' });
+    if (!String(nome || '').trim() || !turmaOk(turma) || !folgaOk(folga_fixa)) return res.status(400).json({ erro: 'Informe nome, turma e folga fixa (de segunda a quinta).' });
     const r = await q('UPDATE funcionarios SET nome=$1, turma=$2, folga_fixa=$3, ativo=$4 WHERE id=$5',
       [String(nome).trim(), turma, Number(folga_fixa), ativo !== false, req.params.id]);
     if (!r.rowCount) return res.status(404).json({ erro: 'Funcionário não encontrado.' });
     res.json({ ok: true });
-  } catch (e) { next(e); }
+  } catch (e) {
+    if (e.code === '23505' && e.constraint === 'funcionarios_folga_uq') return res.status(409).json({ erro: FOLGA_OCUPADA });
+    next(e);
+  }
 });
 app.put('/api/config', gestao, async (req, res, next) => {
   try {
