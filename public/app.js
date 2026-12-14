@@ -21,7 +21,7 @@ const ic = {
   user: '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-8 8-8s8 3.6 8 8"/>'
 };
 const svg = (k) => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${ic[k]}</svg>`;
-const logo = `<svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true"><rect x="1" y="1" width="32" height="32" rx="9" fill="var(--ac)"/><g fill="var(--acink)">${[0, 1, 2, 3, 4].map((i) => `<rect x="${6 + i * 4.6}" y="12" width="3.4" height="10" rx="1"/>`).join('')}</g><rect x="6" y="25" width="22" height="2" rx="1" fill="var(--acink)" opacity=".5"/></svg>`;
+const logo = `<img class="logo" src="/icons/simbolo.png" width="34" height="34" alt="">`;
 
 /* ---------- estado ---------- */
 let ST = null;      // resposta de /api/estado
@@ -89,7 +89,8 @@ function shell(route, body) {
 /* ---------- login ---------- */
 function login() {
   return `<div class="solo"><div class="card">
-  <div class="row" style="margin-bottom:18px">${logo}<div><h1 style="font-size:24px">Escala 5x2</h1><p class="mut" style="font-size:14px">Entre para ver sua escala</p></div></div>
+  <div class="logo-full"><img src="/icons/logo.webp" width="520" height="612" alt="Escala de Trabalho, gestão de turnos"></div>
+  <h1 class="sr">Escala 5x2</h1><p class="mut" style="font-size:14px;text-align:center;margin-bottom:14px">Entre para ver sua escala</p>
   <div class="mini" aria-hidden="true">${[1, 1, 0, 1, 1, 1, 1].map((o, i) => `<i class="${o ? 'on' : 'hatch'} ${i === 6 ? 's' : ''}"></i>`).join('')}</div>
   <form id="fLogin" class="formg" novalidate>
    <label>Usuário ou e-mail<input name="login" autocomplete="username" autocapitalize="none" spellcheck="false" required></label>

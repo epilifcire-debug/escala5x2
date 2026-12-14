@@ -151,3 +151,9 @@ dialog{border:1px solid var(--line);border-radius:16px;background:var(--sf);colo
 dialog::backdrop{background:color-mix(in srgb,#000 45%,transparent)}
 .formg{display:grid;gap:14px}
 .tag{font-size:12px;color:var(--mut)}
+
+/* logo */
+.logo{width:34px;height:34px;border-radius:9px;background:#fff;object-fit:contain;flex:none;box-shadow:0 0 0 1px var(--line)}
+.logo-full{display:grid;place-items:center;background:#fff;border-radius:14px;padding:14px;margin:-6px 0 14px}
+.logo-full img{width:min(100%,190px);height:auto;display:block}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
