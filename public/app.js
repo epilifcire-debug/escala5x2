@@ -157,17 +157,24 @@ function shell(route, body) {
 
 /* ---------- login ---------- */
 function login() {
-  return `<div class="solo"><div class="card">
-  ${btnTema()}<div class="logo-full"><img class="tl" src="/icons/logo-claro.webp" width="520" height="612" alt="Escala de Trabalho, gestão de turnos"><img class="td" src="/icons/logo-escuro.webp" width="520" height="612" alt="Escala de Trabalho, gestão de turnos"></div>
-  <h1 class="sr">Escala 5x2</h1><p class="mut" style="font-size:14px;text-align:center;margin-bottom:14px">Entre para ver sua escala</p>
-  <form id="fLogin" class="formg" novalidate>
-   <label>Usuário ou e-mail<input name="login" autocomplete="username" autocapitalize="none" spellcheck="false" required></label>
-   <label>Senha<input name="senha" type="password" autocomplete="current-password" required></label>
-   <p class="err" id="loginErr" role="alert"></p>
-   <button class="btn pri" type="submit">Entrar</button>
-  </form>
-  <p class="note" style="margin-top:14px">Esqueceu a senha? Peça para a gestão redefinir.</p>
-  <div class="ver">${SIG}<br><span class="mono">${VER}</span></div></div></div>`;
+  return `<div class="auth"><div class="auth-card">
+  <section class="auth-painel">
+   <div class="logo-full"><img class="tl" src="/icons/logo-claro.webp" width="520" height="612" alt="Escala de Trabalho, gestão de turnos"><img class="td" src="/icons/logo-escuro.webp" width="520" height="612" alt="Escala de Trabalho, gestão de turnos"></div>
+   <p class="auth-s">Sua escala, suas folgas e as trocas da equipe num só lugar.</p>
+  </section>
+  <section class="auth-form">
+   ${btnTema()}
+   <h1 class="sr">Escala 5x2</h1>
+   <h2 class="auth-h">Entrar</h2><p class="mut auth-sub">Entre para ver sua escala.</p>
+   <form id="fLogin" class="formg" novalidate>
+    <label>Usuário ou e-mail<input name="login" autocomplete="username" autocapitalize="none" spellcheck="false" required></label>
+    <label>Senha<input name="senha" type="password" autocomplete="current-password" required></label>
+    <p class="err" id="loginErr" role="alert"></p>
+    <button class="btn pri" type="submit">Entrar</button>
+   </form>
+   <p class="note" style="margin-top:14px">Esqueceu a senha? Peça para a gestão redefinir.</p>
+   <div class="ver">${SIG}<br><span class="mono">${VER}</span></div>
+  </section></div></div>`;
 }
 
 /* entrada com onda: ondaTela do efcsys-skills (skills/efeitos-site/login-onda.js), em JS puro.

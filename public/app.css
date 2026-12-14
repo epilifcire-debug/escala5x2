@@ -167,3 +167,36 @@ transition:transform .7s cubic-bezier(.65,0,.25,1),background .7s,box-shadow .7s
 .tswitch[data-escuro=true] .tswitch-knob{transform:translateX(0);background:linear-gradient(160deg,#24324E,#18233A);box-shadow:0 3px 8px rgb(0 0 0/.45),inset 0 -2px 0 #4FA8EC,0 5px 16px rgb(79 168 236/.45)}
 @media (prefers-reduced-motion:reduce){.tswitch,.tswitch-knob{transition:none}}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+
+/* login em duas partes com a cara da Escala: painel com a curva do modelo de animação */
+.auth{min-height:100vh;min-height:100dvh;display:grid;place-items:center;padding:24px 16px}
+.auth-card{position:relative;width:min(100%,880px);min-height:520px;display:grid;grid-template-columns:1fr 1fr;background:var(--sf);
+border:1px solid var(--line);border-radius:18px;overflow:hidden;isolation:isolate}
+.auth-painel{position:relative;display:grid;place-content:center;justify-items:center;gap:6px;padding:32px 12% 32px 28px;text-align:center}
+.auth-painel::before,.auth-painel::after{content:"";position:absolute;inset:0;z-index:-1;clip-path:ellipse(100% 125% at 0% 50%);
+animation:painel-entra .9s cubic-bezier(.65,0,.35,1) both}
+.auth-painel::after{background:var(--acsoft) repeating-linear-gradient(135deg,color-mix(in srgb,var(--hatch) 45%,transparent) 0 1.5px,transparent 1.5px 9px)}
+.auth-painel::before{background:var(--b);transform:translateX(3px)}
+.auth-painel .logo-full{margin:0}
+.auth-painel .logo-full img{width:min(100%,220px)}
+.auth-s{margin:0;font-size:14px;color:var(--mut);max-width:28ch}
+.auth-form{position:relative;padding:34px 40px 26px;display:flex;flex-direction:column;justify-content:center}
+.auth-form>.tswitch{position:absolute;top:14px;right:14px}
+.auth-h{font-size:24px}
+.auth-sub{font-size:14px;margin:4px 0 16px}
+@keyframes painel-entra{from{clip-path:ellipse(0% 125% at 0% 50%)}to{clip-path:ellipse(100% 125% at 0% 50%)}}
+@media (max-width:760px){
+ .auth{padding:16px 12px;place-items:start center}
+ .auth-card{grid-template-columns:1fr;min-height:0}
+ .auth-painel{padding:22px 22px 36px}
+ .auth-painel::before,.auth-painel::after{clip-path:ellipse(140% 100% at 50% 0%);animation-name:painel-entra-m}
+ .auth-painel::before{transform:translateY(3px)}
+ .auth-painel .logo-full img{width:130px}
+ .auth-form{padding:20px 22px 20px}
+ @keyframes painel-entra-m{from{clip-path:ellipse(140% 0% at 50% 0%)}to{clip-path:ellipse(140% 100% at 50% 0%)}}
+}
+@media (prefers-reduced-motion:reduce){.auth-painel::before,.auth-painel::after{animation:none}}
+
+.auth-painel>*{animation:painel-conteudo .5s .45s ease-out both}
+@keyframes painel-conteudo{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){.auth-painel>*{animation:none}}
