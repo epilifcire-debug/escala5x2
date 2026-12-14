@@ -188,7 +188,9 @@ app.get('/api/estado', exigir(), async (req, res, next) => {
       ? (await q(`${TROCA_SQL} WHERE etapa IN ('colega','gestor') OR atualizada_em > now() - interval '60 days' ORDER BY criada_em DESC LIMIT 200`)).rows
       : (await q(`${TROCA_SQL} WHERE (de_id=$1 OR para_id=$1) AND (etapa IN ('colega','gestor') OR atualizada_em > now() - interval '60 days') ORDER BY criada_em DESC LIMIT 100`, [u.funcionario_id || 0])).rows;
     if (!ehGestao(u)) est.funcionarios = est.funcionarios.filter((f) => f.ativo);
-    res.json({ versao: VERSAO, me: u, ...est, trocas });
+    // Logins de funcionário que ainda não estão em nenhuma turma: aparecem nos cards da Equipe para a gestão marcar.
+    const contas = ehGestao(u) ? (await q("SELECT id, nome FROM usuarios WHERE papel='funcionario' AND ativo AND funcionario_id IS NULL ORDER BY nome")).rows : [];
+    res.json({ versao: VERSAO, me: u, ...est, trocas, contas });
   } catch (e) { next(e); }
 });
 
@@ -320,6 +322,48 @@ app.post('/api/trocas/:id/:acao', exigir(), async (req, res, next) => {
   finally { client.release(); }
 });
 
+/* ---------- turmas: a gestão marca quem fica em cada horário ---------- */
+// Corpo: { A: ['f12','u7'], B: [...] }. f = funcionário já cadastrado, u = login de funcionário ainda sem turma.
+// Quem estava ativo e não foi marcado em nenhum card sai da escala.
+app.put('/api/turmas', gestao, async (req, res, next) => {
+  const chave = /^[fu]\d{1,9}$/;
+  const A = req.body.A, B = req.body.B;
+  if (!Array.isArray(A) || !Array.isArray(B) || ![...A, ...B].every((k) => chave.test(String(k)))) return res.status(400).json({ erro: 'Dados inválidos.' });
+  const todos = [...A, ...B].map(String);
+  if (new Set(todos).size !== todos.length) return res.status(400).json({ erro: 'Cada pessoa fica em um horário só.' });
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    await client.query("SELECT pg_advisory_xact_lock(hashtext('turmas'))");
+    const ficam = [];
+    // Folga fixa de quem entra agora: o dia da semana com menos gente de folga naquela turma.
+    const folgaLivre = async (turma) => {
+      const { rows } = await client.query('SELECT folga_fixa, count(*)::int AS n FROM funcionarios WHERE ativo AND turma=$1 GROUP BY folga_fixa', [turma]);
+      const uso = new Map(rows.map((r) => [r.folga_fixa, r.n]));
+      return [1, 2, 3, 4, 5, 6].sort((a, b) => (uso.get(a) || 0) - (uso.get(b) || 0) || a - b)[0];
+    };
+    for (const [turma, lista] of [['A', A], ['B', B]]) {
+      for (const k of lista.map(String)) {
+        const id = Number(k.slice(1));
+        if (k[0] === 'f') {
+          const r = await client.query('UPDATE funcionarios SET turma=$1, ativo=TRUE WHERE id=$2', [turma, id]);
+          if (!r.rowCount) { await client.query('ROLLBACK'); return res.status(404).json({ erro: 'Funcionário não encontrado. Atualize a página.' }); }
+          ficam.push(id);
+        } else {
+          const u = (await client.query("SELECT nome FROM usuarios WHERE id=$1 AND papel='funcionario' AND funcionario_id IS NULL FOR UPDATE", [id])).rows[0];
+          if (!u) { await client.query('ROLLBACK'); return res.status(404).json({ erro: 'Login não encontrado ou já está numa turma. Atualize a página.' }); }
+          const f = await client.query('INSERT INTO funcionarios (nome, turma, folga_fixa) VALUES ($1,$2,$3) RETURNING id', [u.nome, turma, await folgaLivre(turma)]);
+          await client.query('UPDATE usuarios SET funcionario_id=$1 WHERE id=$2', [f.rows[0].id, id]);
+          ficam.push(f.rows[0].id);
+        }
+      }
+    }
+    await client.query('UPDATE funcionarios SET ativo=FALSE WHERE ativo AND NOT (id = ANY($1::int[]))', [ficam]);
+    await client.query('COMMIT');
+    res.json({ ok: true });
+  } catch (e) { await client.query('ROLLBACK').catch(() => {}); next(e); }
+  finally { client.release(); }
+});
 /* ---------- equipe e regras ---------- */
 const turmaOk = (t) => t === 'A' || t === 'B';
 const folgaOk = (n) => Number.isInteger(Number(n)) && Number(n) >= 1 && Number(n) <= 6;

@@ -447,11 +447,19 @@ function trocas() {
 function equipe() {
   if (!gestao()) return nao();
   const h = H(), mes = hoje();
+  // Todo mundo que pode trabalhar: funcionários cadastrados (ativos ou não) e logins de funcionário ainda sem turma.
+  const pessoas = [...ST.funcionarios.map((e) => ({ k: `f${e.id}`, nome: e.nome, f: e })), ...(ST.contas || []).map((u) => ({ k: `u${u.id}`, nome: u.nome, f: null }))]
+    .sort((x, y) => x.nome.localeCompare(y.nome, 'pt-BR'));
   const card = (p) => `<div class="panel"><div class="row sp" style="margin-bottom:6px"><h2 class="d${p}">Turma ${p} · <span class="mono">${h[p].join('–')}</span></h2><span class="note">Domingo das ${h.especial.join(' às ')}, ${p === E.cfg.turma_domingo_par ? 'nas semanas pares' : 'nas semanas ímpares'}</span></div>
-   <div class="list">${ST.funcionarios.filter((e) => e.turma === p).map((e) => `<div class="row sp"><div><b>${esc(e.nome)}</b>${e.ativo ? '' : ' <span class="chip">inativo</span>'}<div class="note">Folga fixa: ${WDL[e.folga_fixa]}</div></div><button class="btn sm" data-edfunc="${e.id}">Editar</button></div>`).join('') || '<p class="mut">Ninguém nesta turma.</p>'}</div></div>`;
+   <div class="list">${pessoas.map(({ k, nome, f }) => `<div class="row sp"><label class="check"><input type="checkbox" name="${p}" value="${k}" data-turma ${f && f.ativo && f.turma === p ? 'checked' : ''}><span><b>${esc(nome)}</b><span class="note" style="display:block">${f ? (f.ativo ? `Turma ${f.turma} · folga fixa: ${WDL[f.folga_fixa]}` : 'Fora da escala') : 'Login novo, ainda sem turma'}</span></span></label>${f && f.ativo && f.turma === p ? `<button class="btn sm" type="button" data-edfunc="${f.id}">Editar</button>` : ''}</div>`).join('') || '<p class="mut">Nenhum funcionário ainda. Crie os logins com o papel Funcionário em Usuários.</p>'}</div></div>`;
   return shell('equipe', `<div class="head"><div><h1>Equipe e regras</h1><p class="mut" style="margin-top:6px">Turmas, folgas fixas e horários. Mudanças valem para a escala inteira.</p></div><button class="btn pri" data-act="novofunc">Novo funcionário</button></div>
   <div class="stack">
-   ${card('A')}${card('B')}
+   <form class="stack" id="fTurmas" novalidate>
+    <p class="mut">Marque quem trabalha em cada horário e salve. Quem entra agora ganha uma folga fixa, que você muda em Editar. Quem ficar sem marcação sai da escala.</p>
+    ${card('A')}${card('B')}
+    <p class="err" id="turErr" role="alert"></p>
+    <div><button class="btn pri" type="submit">Salvar turmas</button></div>
+   </form>
    <form class="panel formg" id="fHor"><h3>Horários</h3>
     <div class="grid2" style="grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr))">
      ${[['A', 'Turma A'], ['B', 'Turma B'], ['especial', 'Domingo e feriado'], ['vespera', '24/12 e 31/12']].map(([k, l]) => `<div class="row" style="flex-wrap:nowrap"><label style="flex:1">${l} · entrada<input type="time" name="${k}_ini" value="${h[k][0]}"></label><label style="flex:1">saída<input type="time" name="${k}_fim" value="${h[k][1]}"></label></div>`).join('')}
@@ -584,6 +592,8 @@ document.addEventListener('change', (ev) => {
   const t = ev.target;
   if (t.name === 'tipo' && t.closest('#fTroca')) { UI.tipo = t.value; UI.col = null; render(); }
   if (t.hasAttribute('data-col')) { UI.col = t.value; render(); }
+  // Uma pessoa fica em um horário só: marcar na Turma A desmarca na B e vice-versa.
+  if (t.hasAttribute('data-turma') && t.checked) document.querySelectorAll(`#fTurmas input[data-turma][value="${t.value}"]`).forEach((o) => { if (o !== t) o.checked = false; });
 });
 document.addEventListener('submit', async (ev) => {
   const f = ev.target;
@@ -610,6 +620,16 @@ document.addEventListener('submit', async (ev) => {
     const turma_domingo_par = ((semanaAtual % 2) + 2) % 2 === 0 ? escolhida : outra;
     try { await api('PUT', '/api/config', { horarios: h, turma_domingo_par }); await recarregar(); toast('Regras salvas'); }
     catch (e) { $('#horErr').textContent = e.message; }
+  }
+  if (f.id === 'fTurmas') {
+    ev.preventDefault();
+    const fd = new FormData(f), b = { A: fd.getAll('A'), B: fd.getAll('B') };
+    const marcados = new Set([...b.A, ...b.B]);
+    const saem = ST.funcionarios.filter((e) => e.ativo && !marcados.has(`f${e.id}`));
+    if (saem.length && !confirm(`${saem.map((e) => first(e.nome)).join(', ')} ${saem.length > 1 ? 'vão sair' : 'vai sair'} da escala e perder o acesso ao app. Salvar mesmo assim?`)) return;
+    const bt = f.querySelector('[type=submit]'); bt.disabled = true;
+    try { await api('PUT', '/api/turmas', b); await recarregar(); toast('Turmas salvas'); }
+    catch (e) { $('#turErr').textContent = e.message; bt.disabled = false; }
   }
   if (f.id === 'fSenha') {
     ev.preventDefault();
