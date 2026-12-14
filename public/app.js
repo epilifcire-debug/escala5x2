@@ -245,12 +245,12 @@ function entrarComOnda() {
 function rotulo(s, d) {
   if (s === 'T') return d.getDay() === 0 ? 'Domingo extra' : 'Trabalho';
   if (s === 'F') return d.getDay() === 0 ? 'Folga domingo' : 'Folga';
-  return { Hy: 'Feriado · vou', Hn: 'Feriado · folga', Hq: 'Feriado · marcar', Vq: 'Turma a definir' }[s] || '';
+  return { Hy: 'Feriado · vou', Hn: 'Feriado · folga', Hq: 'Feriado · marcar', Vq: 'Turma a definir', X: 'Empresa fechada' }[s] || '';
 }
 function weekCards(id, start) {
   return `<div class="week">${[0, 1, 2, 3, 4, 5, 6].map((i) => {
     const d = addD(start, i), k = iso(d), s = E.status(id, d), h = E.fer.get(k) || E.vesp.get(k), [a, b] = E.horario(id, d);
-    const cls = s === 'F' || s === 'Hn' ? 'F hatch' : works(s) ? 'T' : 'H';
+    const cls = s === 'F' || s === 'Hn' || s === 'X' ? 'F hatch' : works(s) ? 'T' : 'H';
     const sun = d.getDay() === 0 ? `sun" style="--dc:var(--${E.turmaDomingo(d).toLowerCase()})` : '';
     return `<div class="day ${cls} ${k === iso(hoje()) ? 'today' : ''} ${sun}"><span class="wd">${WD[d.getDay()]}</span><span class="n mono">${d.getDate()}</span>${h ? `<span class="hr" style="color:var(--warn)">${esc(h.nome)}</span>` : ''}<span class="st">${rotulo(s, d)}</span>${works(s) ? `<span class="hr mono">${a}–${b}</span>` : ''}</div>`;
   }).join('')}</div>`;
@@ -262,8 +262,8 @@ function board(start, days, compact) {
   const rows = ativos().map((f) => `<tr><th class="nm"><span class="dot ${f.turma}"></span> ${esc(compact ? first(f.nome) : f.nome)}</th>${ds.map((d) => {
     const s = E.status(f.id, d);
     const c = s === 'T' ? 'T' : s === 'Hy' ? 'Hy' : s === 'Hq' || s === 'Vq' ? 'Hq' : 'F';
-    const txt = s === 'T' ? (d.getDay() === 0 ? 'D' : 'T') : s === 'Hy' ? 'F✓' : s === 'Vq' ? 'V?' : s === 'Hq' ? '?' : '';
-    const desc = s === 'T' ? 'trabalho' : s === 'Hy' ? 'feriado, vai' : s === 'Hq' ? 'feriado, sem resposta' : s === 'Vq' ? 'véspera, turma a definir' : 'folga';
+    const txt = s === 'X' ? '×' : s === 'T' ? (d.getDay() === 0 ? 'D' : 'T') : s === 'Hy' ? 'F✓' : s === 'Vq' ? 'V?' : s === 'Hq' ? '?' : '';
+    const desc = s === 'X' ? 'empresa fechada' : s === 'T' ? 'trabalho' : s === 'Hy' ? 'feriado, vai' : s === 'Hq' ? 'feriado, sem resposta' : s === 'Vq' ? 'véspera, turma a definir' : 'folga';
     return `<td class="${c} ${c === 'F' ? 'hatch' : ''}" aria-label="${esc(f.nome)}, ${fmt(d)}: ${desc}">${txt}</td>`;
   }).join('')}</tr>`).join('');
   const cov = `<tr class="cov"><th class="nm mut">Na escala</th>${ds.map((d) => { const c = E.cobertura(d); return `<td class="mono ${c.baixa ? 'low' : ''}">${c.n}</td>`; }).join('')}</tr>`;
@@ -302,12 +302,12 @@ function inicio() {
   if (gestao() || !meFid()) return painel();
   const id = meFid(), f = func(id), t = hoje(), st = E.status(id, t), [a, b] = E.horario(id, t);
   const colega = ativos().filter((x) => x.turma === f.turma && x.id !== id).map((x) => first(x.nome)).join(' e ');
-  const nf = nextOf(id, (s, d) => (s === 'F' || s === 'Hn') && iso(d) !== iso(t));
+  const nf = nextOf(id, (s, d) => (s === 'F' || s === 'Hn' || s === 'X') && iso(d) !== iso(t));
   const nd = nextOf(id, (s, d) => d.getDay() === 0 && works(s));
   const hq = ST.feriados.filter((h) => h.data >= iso(t) && E.status(id, h.data) === 'Hq');
   const pedidos = ST.trocas.filter((x) => x.etapa === 'colega' && x.para_id === id);
   const meus = ST.trocas.filter((x) => x.de_id === id && ['colega', 'gestor'].includes(x.etapa));
-  const hojeTxt = works(st) ? `você trabalha das <span class="mono">${a}</span> às <span class="mono">${b}</span>.` : st === 'Hq' ? 'é feriado e você ainda não marcou se vai.' : st === 'Vq' ? 'é véspera e a gestão ainda vai escolher a turma.' : 'é sua folga.';
+  const hojeTxt = works(st) ? `você trabalha das <span class="mono">${a}</span> às <span class="mono">${b}</span>.` : st === 'X' ? 'é feriado e a empresa não abre.' : st === 'Hq' ? 'é feriado e você ainda não marcou se vai.' : st === 'Vq' ? 'é véspera e a gestão ainda vai escolher a turma.' : 'é sua folga.';
   return shell('inicio', `<div class="head"><div><h1>Oi, ${esc(first(f.nome))}</h1><p class="mut" style="margin-top:6px">Hoje, ${fmt(t)}: ${hojeTxt}</p></div><a class="btn pri" href="#trocas" style="display:inline-flex;align-items:center;text-decoration:none">Pedir troca</a></div>
   <section class="stack">
    <div class="panel"><div class="row sp" style="margin-bottom:14px"><h2>Esta semana</h2><span class="chip"><span class="dot ${f.turma}"></span>Turma ${f.turma} · ${hTurma(f.turma)}${colega ? ` · com ${esc(colega)}` : ''}</span></div>${weekCards(id, monday(t))}
@@ -325,7 +325,7 @@ function painel() {
   const t = hoje(), quem = ativos().filter((f) => works(E.status(f.id, t)));
   const ap = ST.trocas.filter((x) => x.etapa === 'gestor');
   const prox = ST.feriados.filter((h) => h.data >= iso(t)).slice(0, 3);
-  const vesp = ST.vesperas.filter((v) => v.data >= iso(t) && !v.turma);
+  const vesp = ST.vesperas.filter((v) => v.data >= iso(t) && v.data <= iso(addD(t, 45)) && !v.turma);
   let dom = t; while (dom.getDay() !== 0) dom = addD(dom, 1);
   return shell('inicio', `<div class="head"><div><h1>Painel da equipe</h1><p class="mut" style="margin-top:6px">${fmt(t)} · ${quem.length} de ${ativos().length} trabalhando hoje${E.fer.get(iso(t)) ? ' (feriado)' : ''}.</p></div></div>
   <section class="stack">
@@ -333,8 +333,8 @@ function painel() {
    <div class="grid2">
     <div class="panel"><h3>Esperando sua aprovação</h3>${ap.length ? `<div class="list" style="margin-top:8px">${ap.map(reqRow).join('')}</div>` : '<p class="mut" style="margin-top:6px">Nenhum pedido esperando.</p>'}</div>
     <div class="panel"><h3>Próximos feriados</h3>
-     ${vesp.length ? `<p class="note" style="color:var(--warn);margin-top:6px">${vesp.map((v) => esc(v.nome)).join(' e ')} sem turma escolhida. <a href="#feriados">Escolher</a></p>` : ''}
-     <div class="list" style="margin-top:8px">${prox.map((h) => { const esc2 = ativos().filter((f) => E.semFeriado(f.id, h.data) === 'T'); const vai = esc2.filter((f) => E.status(f.id, h.data) === 'Hy').length, falta = esc2.filter((f) => E.status(f.id, h.data) === 'Hq').length; return `<div><b>${esc(h.nome)}</b> · <span class="mono">${fmt(h.data)}</span><br><span class="mut">${vai} vão trabalhar · ${falta} sem resposta</span></div>`; }).join('') || '<p class="mut">Nenhum feriado cadastrado à frente.</p>'}</div></div>
+     ${vesp.length ? `<p class="note" style="color:var(--warn);margin-top:6px">${vesp.map((v) => `${esc(v.nome)} (${fmtCurto(v.data)})`).join(' e ')} sem turma escolhida. <a href="#feriados">Escolher</a></p>` : ''}
+     <div class="list" style="margin-top:8px">${prox.map((h) => { const esc2 = ativos().filter((f) => E.semFeriado(f.id, h.data) === 'T'); const vai = esc2.filter((f) => E.status(f.id, h.data) === 'Hy').length, falta = esc2.filter((f) => E.status(f.id, h.data) === 'Hq').length; return `<div><b>${esc(h.nome)}</b> · <span class="mono">${fmt(h.data)}</span><br><span class="mut">${h.fechado ? 'Empresa fechada' : `${vai} vão trabalhar · ${falta} sem resposta`}</span></div>`; }).join('') || '<p class="mut">Nenhum feriado cadastrado à frente.</p>'}</div></div>
    </div>
   </section>`);
 }
@@ -346,7 +346,7 @@ function escala() {
    <div class="row"><div class="segc" role="group" aria-label="Período"><button data-view="semana" aria-pressed="${UI.view === 'semana'}">Semana</button><button data-view="mes" aria-pressed="${UI.view === 'mes'}">Mês</button></div>
    <button class="btn sm" data-nav="-1" aria-label="Anterior">‹</button><button class="btn sm" data-nav="0">Hoje</button><button class="btn sm" data-nav="1" aria-label="Próximo">›</button></div></div>
   ${board(start, days, UI.view === 'mes')}
-  <div class="legend"><span><i style="background:var(--sf)"></i><b style="color:var(--ac)">T</b> trabalho</span><span><i style="background:var(--sf)"></i><b style="color:var(--ac)">D</b> domingo extra, ${H().especial.join('–')}</span><span><i class="hatch"></i>folga</span><span><i style="background:var(--warnsoft)"></i>feriado: <b>F✓</b> vai, <b>?</b> sem resposta, <b>V?</b> véspera sem turma escolhida</span><span><span class="dot A"></span> turma A, ${hTurma('A')} <span class="dot B" style="margin-left:8px"></span> turma B, ${hTurma('B')}</span></div>
+  <div class="legend"><span><i style="background:var(--sf)"></i><b style="color:var(--ac)">T</b> trabalho</span><span><i style="background:var(--sf)"></i><b style="color:var(--ac)">D</b> domingo extra, ${H().especial.join('–')}</span><span><i class="hatch"></i>folga, <b>×</b> empresa fechada</span><span><i style="background:var(--warnsoft)"></i>feriado: <b>F✓</b> vai, <b>?</b> sem resposta, <b>V?</b> véspera sem turma escolhida</span><span><span class="dot A"></span> turma A, ${hTurma('A')} <span class="dot B" style="margin-left:8px"></span> turma B, ${hTurma('B')}</span></div>
   <div class="panel" style="margin-top:20px"><h3>Como a escala gira</h3><p class="mut" style="margin-top:6px;max-width:70ch">A turma A trabalha das ${H().A.join(' às ')} e a turma B das ${H().B.join(' às ')}. De segunda a sábado cada pessoa trabalha 5 dias e tem uma folga fixa; o domingo é a segunda folga. Aos domingos uma turma trabalha das ${H().especial.join(' às ')} como dia extra, fora do 5x2, e a outra folga, alternando toda semana. Quem for trabalhar no feriado também faz das ${H().especial.join(' às ')}. O domingo pode ser trocado com alguém da outra turma. Nas vésperas de Natal e Ano Novo só uma turma trabalha, no horário dela, e a gestão escolhe qual.</p></div>`);
 }
 function vespRow(v, mine) {
@@ -365,14 +365,17 @@ function feriados() {
     const x = fromIso(h.data), esc2 = ativos().filter((e) => E.semFeriado(e.id, h.data) === 'T');
     const who = esc2.map((e) => { const s = E.status(e.id, h.data); return `<span class="chip"><span class="dot ${e.turma}"></span>${esc(first(e.nome))} ${s === 'Hy' ? '· vai' : s === 'Hn' ? '· folga' : '· ?'}</span>`; }).join(' ');
     let act = '';
+    if (h.fechado) {
+      act = mine ? '<span class="note">Empresa fechada · folga de todos</span>' : `<button class="btn sm ghost" data-delhol="${h.data}" aria-label="Remover ${esc(h.nome)}">Remover</button>`;
+      return `<div class="hol"><div class="cal"><span>${MES[x.getMonth()]}</span><b class="mono">${x.getDate()}</b></div><div><b>${esc(h.nome)}</b><br><span class="mut">${WDL[x.getDay()]} · ${esc(h.tipo)} · empresa fechada</span>${!mine ? '<div class="row who" style="margin-top:6px"><span class="note">Ninguém trabalha</span></div>' : ''}</div>${act}</div>`;
+    }
     if (mine && id) { const s = E.status(id, h.data); act = E.semFeriado(id, h.data) !== 'T' ? '<span class="note">Você já está de folga</span>' : `<div class="choice" role="group" aria-label="${esc(h.nome)}"><button class="y" data-hol="${h.data}" data-v="1" aria-pressed="${s === 'Hy'}">Vou trabalhar</button><button class="n" data-hol="${h.data}" data-v="0" aria-pressed="${s === 'Hn'}">Não vou</button></div>`; }
     if (!mine) act = `<button class="btn sm ghost" data-delhol="${h.data}" aria-label="Remover ${esc(h.nome)}">Remover</button>`;
     return `<div class="hol"><div class="cal"><span>${MES[x.getMonth()]}</span><b class="mono">${x.getDate()}</b></div><div><b>${esc(h.nome)}</b><br><span class="mut">${WDL[x.getDay()]} · ${esc(h.tipo)}</span>${!mine ? `<div class="row who" style="margin-top:6px">${who || '<span class="note">Ninguém na escala</span>'}</div>` : ''}</div>${act}</div>`;
   }).join('');
   const esp = H().especial.join(' às ');
-  return shell('feriados', `<div class="head"><div><h1>Feriados</h1><p class="mut" style="margin-top:6px;max-width:62ch">${mine ? `Trabalhar no feriado é opcional, e quem vai faz das ${esp}. Marque se vai ou não nos dias em que você estaria na escala. Nas vésperas de Natal e Ano Novo só uma turma trabalha, e a gestão escolhe qual.` : `Trabalhar no feriado é opcional, das ${esp}. Aqui você vê quem confirmou em cada data. Nas vésperas de Natal e Ano Novo, escolha qual turma trabalha.`}</p></div>${!mine ? '<button class="btn" data-act="addhol">Adicionar feriado</button>' : ''}</div>
-  <div class="panel"><div class="list">${linhas || '<p class="mut">Nenhum feriado à frente.</p>'}</div></div>
-  <p class="note" style="margin-top:12px">Corpus Christi e São João estão como "a confirmar" até conferir com o calendário da prefeitura de Aracaju.</p>`);
+  return shell('feriados', `<div class="head"><div><h1>Feriados</h1><p class="mut" style="margin-top:6px;max-width:62ch">${mine ? `Trabalhar no feriado é opcional, e quem vai faz das ${esp}. Marque se vai ou não nos dias em que você estaria na escala. Em 24/12 e 31/12 só uma turma trabalha, e a gestão escolhe qual. No Natal e no Ano Novo a empresa não abre.` : `Trabalhar no feriado é opcional, das ${esp}. Aqui você vê quem confirmou em cada data. Em 24/12 e 31/12, escolha qual turma trabalha. No Natal e no Ano Novo a empresa não abre.`}</p></div>${!mine ? '<button class="btn" data-act="addhol">Adicionar feriado</button>' : ''}</div>
+  <div class="panel"><div class="list">${linhas || '<p class="mut">Nenhum feriado à frente.</p>'}</div></div>`);
 }
 function opcoesTroca(id, tipo, colId) {
   const t = hoje(), dias = [...Array(56)].map((_, i) => addD(t, i + 1));
@@ -531,7 +534,7 @@ document.addEventListener('click', async (ev) => {
   if (d.tr) { const msg = { aceitar: 'Você aceitou. Agora vai para a gestão aprovar.', recusar: 'Pedido recusado', aprovar: 'Aprovado e lançado na escala', cancelar: 'Pedido cancelado' }[d.tr]; t.disabled = true; acao(() => api('POST', `/api/trocas/${d.id}/${d.tr}`), msg); return; }
   if (d.delhol) { if (confirm('Remover este feriado da escala?')) acao(() => api('DELETE', `/api/feriados/${d.delhol}`), 'Feriado removido'); return; }
   if (d.act === 'addhol') {
-    dialogo(`<h2>Adicionar feriado</h2><label>Data<input type="date" name="data" required></label><label>Nome<input name="nome" maxlength="80" required></label><label>Tipo<select name="tipo"><option>nacional</option><option>estadual</option><option>municipal</option><option>ponto facultativo</option></select></label>`,
+    dialogo(`<h2>Adicionar feriado</h2><label>Data<input type="date" name="data" required></label><label>Nome<input name="nome" maxlength="80" required></label><label>Tipo<select name="tipo"><option>nacional</option><option>estadual</option><option>municipal</option><option>ponto facultativo</option></select></label><label class="check"><input type="checkbox" name="fechado" value="1"> Empresa fechada nesse dia</label>`,
       async (fd) => { await api('POST', '/api/feriados', Object.fromEntries(fd)); await recarregar(); toast('Feriado adicionado'); });
     return;
   }

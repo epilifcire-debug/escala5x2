@@ -24,6 +24,8 @@ button{cursor:pointer}
 .btn.ghost{background:none;border-color:transparent;color:var(--ac)}
 input,select{min-height:44px;width:100%;padding:0 12px;border:1px solid var(--line);border-radius:10px;background:var(--sf);font-size:16px}
 label{display:grid;gap:6px;font-size:14px;font-weight:500}
+label.check{display:flex;align-items:center;gap:10px;min-height:44px}
+label.check input{width:20px;height:20px;min-height:0;margin:0;accent-color:var(--ac)}
 .hatch{background:repeating-linear-gradient(135deg,var(--hatch) 0 1.5px,transparent 1.5px 7px)}
 
 /* casca */

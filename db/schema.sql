@@ -34,6 +34,8 @@ CREATE TABLE IF NOT EXISTS feriados (
   nome TEXT NOT NULL,
   tipo TEXT NOT NULL DEFAULT 'nacional'
 );
+-- Feriado em que a empresa não abre: ninguém trabalha e ninguém marca presença.
+ALTER TABLE feriados ADD COLUMN IF NOT EXISTS fechado BOOLEAN NOT NULL DEFAULT FALSE;
 
 CREATE TABLE IF NOT EXISTS vesperas (
   data DATE PRIMARY KEY,
@@ -83,27 +85,36 @@ INSERT INTO config (chave, valor) VALUES
   ('escala', '{"referencia":"2026-12-14","turma_domingo_par":"A","horarios":{"A":["10:00","16:00"],"B":["16:00","22:00"],"especial":["14:00","20:00"]},"cobertura_min_turma":1}')
 ON CONFLICT (chave) DO NOTHING;
 
--- Feriados nacionais, de Sergipe e de Aracaju (municipais "a confirmar" devem ser conferidos com a prefeitura)
-INSERT INTO feriados (data, nome, tipo) VALUES
-  ('2026-12-25','Natal','nacional'),
-  ('2027-01-01','Confraternização Universal','nacional'),
-  ('2027-02-08','Carnaval','ponto facultativo'),
-  ('2027-02-09','Carnaval','ponto facultativo'),
-  ('2027-03-17','Aniversário de Aracaju','municipal'),
-  ('2027-03-26','Sexta-feira Santa','nacional'),
-  ('2027-04-21','Tiradentes','nacional'),
-  ('2027-05-01','Dia do Trabalho','nacional'),
-  ('2027-05-27','Corpus Christi','municipal, a confirmar'),
-  ('2027-06-24','São João','municipal, a confirmar'),
-  ('2027-07-08','Emancipação Política de Sergipe','estadual'),
-  ('2027-09-07','Independência','nacional'),
-  ('2027-10-12','Nossa Senhora Aparecida','nacional'),
-  ('2027-11-02','Finados','nacional'),
-  ('2027-11-15','Proclamação da República','nacional'),
-  ('2027-11-20','Consciência Negra','nacional'),
-  ('2027-12-08','Nossa Senhora da Conceição','municipal'),
-  ('2027-12-25','Natal','nacional')
-ON CONFLICT (data) DO NOTHING;
+-- Feriados de Aracaju (nacionais, estadual, municipais e pontos facultativos), lista passada pela gestão.
+-- Entra uma vez só (marca 'feriados_2027' em config), para a gestão poder remover ou editar depois sem a lista voltar.
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM config WHERE chave = 'feriados_2027') THEN
+    DELETE FROM feriados WHERE data BETWEEN '2026-12-01' AND '2027-12-31';
+    INSERT INTO feriados (data, nome, tipo, fechado) VALUES
+      ('2026-12-25','Natal','nacional',TRUE),
+      ('2027-01-01','Confraternização Universal','nacional',TRUE),
+      ('2027-02-08','Segunda de Carnaval','ponto facultativo',FALSE),
+      ('2027-02-09','Carnaval','ponto facultativo',FALSE),
+      ('2027-02-10','Quarta-feira de Cinzas','ponto facultativo',FALSE),
+      ('2027-03-17','Aniversário de Aracaju','municipal',FALSE),
+      ('2027-03-26','Sexta-feira Santa','nacional',FALSE),
+      ('2027-04-21','Tiradentes','nacional',FALSE),
+      ('2027-05-01','Dia do Trabalho','nacional',FALSE),
+      ('2027-05-27','Corpus Christi','municipal',FALSE),
+      ('2027-06-24','São João','municipal',FALSE),
+      ('2027-07-08','Emancipação Política de Sergipe','estadual',FALSE),
+      ('2027-09-07','Independência do Brasil','nacional',FALSE),
+      ('2027-10-12','Nossa Senhora Aparecida','nacional',FALSE),
+      ('2027-11-02','Finados','nacional',FALSE),
+      ('2027-11-15','Proclamação da República','nacional',FALSE),
+      ('2027-11-20','Consciência Negra','nacional',FALSE),
+      ('2027-12-25','Natal','nacional',TRUE)
+    ON CONFLICT (data) DO UPDATE SET nome = EXCLUDED.nome, tipo = EXCLUDED.tipo, fechado = EXCLUDED.fechado;
+    DELETE FROM feriado_escolhas e WHERE NOT EXISTS (SELECT 1 FROM feriados f WHERE f.data = e.data);
+    INSERT INTO config (chave, valor) VALUES ('feriados_2027', '{"aplicado":true}');
+  END IF;
+END $$;
 
 INSERT INTO vesperas (data, nome) VALUES
   ('2026-12-24','Véspera de Natal'),

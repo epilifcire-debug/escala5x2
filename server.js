@@ -149,7 +149,7 @@ async function carregar() {
   const [cfg, funcs, fer, vesp, aj, esc] = await Promise.all([
     q("SELECT valor FROM config WHERE chave='escala'"),
     q('SELECT id, nome, turma, folga_fixa, ativo FROM funcionarios ORDER BY turma, nome'),
-    q("SELECT to_char(data,'YYYY-MM-DD') AS data, nome, tipo FROM feriados ORDER BY data"),
+    q("SELECT to_char(data,'YYYY-MM-DD') AS data, nome, tipo, fechado FROM feriados ORDER BY data"),
     q("SELECT to_char(data,'YYYY-MM-DD') AS data, nome, turma FROM vesperas ORDER BY data"),
     q("SELECT funcionario_id, to_char(data,'YYYY-MM-DD') AS data, status, ini, fim FROM ajustes"),
     q("SELECT funcionario_id, to_char(data,'YYYY-MM-DD') AS data, vai FROM feriado_escolhas")
@@ -183,6 +183,7 @@ app.post('/api/escolhas', exigir('funcionario'), async (req, res, next) => {
     if (!Escala.isIso(data) || typeof vai !== 'boolean') return res.status(400).json({ erro: 'Dados inválidos.' });
     const e = Escala.criar(await carregar());
     if (!e.fer.has(data)) return res.status(400).json({ erro: 'Essa data não é feriado.' });
+    if (e.fechado(data)) return res.status(400).json({ erro: 'Nesse feriado a empresa fecha, ninguém trabalha.' });
     if (e.semFeriado(fid, data) !== 'T') return res.status(400).json({ erro: 'Nesse feriado você já está de folga.' });
     if (data < Escala.iso(new Date())) return res.status(400).json({ erro: 'Esse feriado já passou.' });
     await q(`INSERT INTO feriado_escolhas (funcionario_id, data, vai) VALUES ($1,$2,$3)
@@ -193,9 +194,12 @@ app.post('/api/escolhas', exigir('funcionario'), async (req, res, next) => {
 app.post('/api/feriados', gestao, async (req, res, next) => {
   try {
     const { data, nome, tipo } = req.body;
+    const fechado = req.body.fechado === true || req.body.fechado === 'on' || req.body.fechado === '1';
     if (!Escala.isIso(data) || !String(nome || '').trim()) return res.status(400).json({ erro: 'Informe a data e o nome do feriado.' });
-    await q(`INSERT INTO feriados (data, nome, tipo) VALUES ($1,$2,$3) ON CONFLICT (data) DO UPDATE SET nome=EXCLUDED.nome, tipo=EXCLUDED.tipo`,
-      [data, String(nome).trim().slice(0, 80), String(tipo || 'nacional').trim().slice(0, 40)]);
+    await q(`INSERT INTO feriados (data, nome, tipo, fechado) VALUES ($1,$2,$3,$4)
+      ON CONFLICT (data) DO UPDATE SET nome=EXCLUDED.nome, tipo=EXCLUDED.tipo, fechado=EXCLUDED.fechado`,
+      [data, String(nome).trim().slice(0, 80), String(tipo || 'nacional').trim().slice(0, 40), fechado]);
+    if (fechado) await q('DELETE FROM feriado_escolhas WHERE data=$1', [data]);
     res.json({ ok: true });
   } catch (e) { next(e); }
 });
