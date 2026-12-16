@@ -368,7 +368,7 @@ function feriadoRow(h, mine, id) {
   let act;
   if (mine) {
     const s = id ? E.status(id, h.data) : '';
-    act = !id ? '' : E.semFeriado(id, h.data) !== 'T' ? '<span class="note">Você já está de folga</span>'
+    act = !id ? '' : h.data < iso(hoje()) ? '<span class="note">Esse feriado já passou</span>' : E.semFeriado(id, h.data) !== 'T' ? '<span class="note">Você já está de folga</span>'
       : s === 'Hy' ? `<button class="btn sm ghost" data-hol="${h.data}" data-v="0">Tirar meu nome</button>`
       : s === 'Hn' ? '<span class="note">Vagas completas</span>'
       : `<button class="btn sm pri" data-hol="${h.data}" data-v="1">Colocar meu nome</button>`;
@@ -656,8 +656,11 @@ function avisoAtualizacao(worker) {
   };
 }
 if ('serviceWorker' in navigator) {
+  // Só recarrega quando uma versão nova assume no lugar de outra. Na primeira visita não há controlador antes,
+  // e o reload apagava o que a pessoa já tinha digitado no login.
   let recarregou = false;
-  navigator.serviceWorker.addEventListener('controllerchange', () => { if (!recarregou) { recarregou = true; location.reload(); } });
+  const tinhaControlador = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (tinhaControlador && !recarregou) { recarregou = true; location.reload(); } });
   window.addEventListener('load', async () => {
     try {
       const reg = await navigator.serviceWorker.register('/sw.js');

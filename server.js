@@ -32,6 +32,8 @@ function conexao(url) {
 const SCHEMA = (process.env.DB_SCHEMA || 'escala5x2').replace(/[^a-z0-9_]/gi, '');
 const pool = new Pool({ ...conexao(process.env.DATABASE_URL), max: 5, options: `-c search_path=${SCHEMA},public` });
 const q = (sql, params) => pool.query(sql, params);
+// O servidor roda em UTC; "hoje" da escala é sempre a data de Brasília (senão, depois das 21h o dia já conta como passado).
+const hojeBR = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
 
 /* ---------- banco: esquema e Admin Master ---------- */
 async function prepararBanco() {
@@ -200,7 +202,7 @@ app.post('/api/escolhas', exigir('funcionario'), async (req, res, next) => {
   const fid = req.u.funcionario_id;
   if (!fid) return res.status(400).json({ erro: 'Seu login não está ligado a um funcionário.' });
   if (!Escala.isIso(data) || typeof vai !== 'boolean') return res.status(400).json({ erro: 'Dados inválidos.' });
-  if (data < Escala.iso(new Date())) return res.status(400).json({ erro: 'Esse feriado já passou.' });
+  if (data < hojeBR()) return res.status(400).json({ erro: 'Esse feriado já passou.' });
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
@@ -267,7 +269,7 @@ app.post('/api/trocas', exigir('funcionario'), async (req, res, next) => {
     if (!fid) return res.status(400).json({ erro: 'Seu login não está ligado a um funcionário.' });
     const b = req.body;
     const t = { tipo: b.tipo, de_id: fid, para_id: b.para_id || null, dia_folga: b.dia_folga || null, dia_cobre: b.dia_cobre || null, dia: b.dia || null, ini: b.ini || null, fim: b.fim || null };
-    const hoje = Escala.iso(new Date());
+    const hoje = hojeBR();
     for (const k of ['dia_folga', 'dia_cobre', 'dia']) if (t[k] && t[k] < hoje) return res.status(400).json({ erro: 'Escolha datas de hoje em diante.' });
     const erro = Escala.criar(await carregar()).validarTroca(t);
     if (erro) return res.status(400).json({ erro });
@@ -300,7 +302,7 @@ app.post('/api/trocas/:id/:acao', exigir(), async (req, res, next) => {
     } else if (acao === 'cancelar') { if (!souDe || !['colega', 'gestor'].includes(t.etapa)) return sair(403, 'Esse pedido não pode mais ser cancelado.'); nova = 'cancelada'; }
 
     const datas = [t.dia_folga, t.dia_cobre, t.dia].filter(Boolean);
-    if ((nova === 'gestor' || nova === 'ok') && datas.some((d) => d < Escala.iso(new Date()))) return sair(409, 'A data desse pedido já passou. Ele pode ser recusado.');
+    if ((nova === 'gestor' || nova === 'ok') && datas.some((d) => d < hojeBR())) return sair(409, 'A data desse pedido já passou. Ele pode ser recusado.');
     if (nova === 'ok') {
       const e = Escala.criar(await carregar());
       const erro = e.validarTroca(t);
