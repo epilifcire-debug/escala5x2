@@ -1,16 +1,19 @@
 # Escala 5x2
 
-App de escala para 4 funcionários em duas turmas, com domingo extra alternado, feriados opcionais, vésperas com uma turma só e pedidos de troca com aprovação. PWA instalável no celular.
+App de escala para 4 funcionários em duas turmas, com domingo extra alternado, folgas escolhidas por mês com revezamento automático, feriados e vésperas com lista de quem quer trabalhar e pedidos de troca com aprovação. PWA instalável no celular.
 
 by: [efcsys](https://www.efcsys.com)
 
 ## Regras da escala
 
 - Turma A trabalha das 10:00 às 16:00 e turma B das 16:00 às 22:00 (ajustável em Equipe).
-- De segunda a sábado cada pessoa trabalha 5 dias e tem uma folga fixa, de segunda a quinta, num dia só dela (duas pessoas nunca folgam no mesmo dia). O domingo é a segunda folga.
+- De segunda a sábado cada pessoa trabalha 5 dias e tem uma folga de segunda a quinta, num dia só dela (duas pessoas nunca folgam no mesmo dia). O domingo é a segunda folga.
+- Folgas do mês: em **Folgas**, cada funcionário escolhe o dia da folga dos próximos 3 meses (cada dia tem uma vaga). Quando todos escolhem, o mês fica completo e travado; só a gestão muda.
+- Revezamento: quem não escolher fica com o dia seguinte ao do mês anterior (seg → ter → qua → qui → seg). Quando o mês começa, o sistema grava esses dias e o mês fica marcado na escala. A gestão pode desligar o giro em Equipe (aí repete o mesmo dia) e mudar o dia de qualquer pessoa no mês atual e nos próximos (se o dia for de outra pessoa, as duas trocam).
+- O mês em que a versão 0.7.0 subiu fica com a folga fixa de cada um; o revezamento começa no mês seguinte.
 - Aos domingos uma turma trabalha das 14:00 às 20:00 como dia extra, fora do 5x2, alternando toda semana. O app conta os domingos extras de cada um no mês.
 - Feriado é opcional: quem estaria na escala marca se vai. Quem vai faz das 14:00 às 20:00.
-- Vésperas de Natal e Ano Novo: só uma turma trabalha, no horário dela. A gestão escolhe qual.
+- Vésperas de Natal e Ano Novo (24/12 e 31/12): funcionam como feriado aberto. Quem estaria na escala coloca o nome até completar as vagas, das 10:00 às 18:00 (ajustável em Equipe).
 - Trocas:
   - **Folga** (segunda a sábado): o colega aceita, depois a gestão aprova.
   - **Domingo** (com alguém da outra turma): o colega aceita, depois a gestão aprova. O domingo continua com 2 pessoas.
@@ -23,7 +26,8 @@ Papéis: Funcionário, Gestão e Administrador Master. Login com nome de usuári
 
 - `server.js` · servidor Express (API, sessão em cookie httpOnly, páginas 404 e de erro)
 - `lib/escala.js` · regra da escala, usada pelo servidor e pelo navegador
-- `db/schema.sql` · tabelas, feriados de 2026–2027 (nacionais, Sergipe e Aracaju) e vésperas
+- `db/schema.sql` · tabelas (inclusive `folgas_mes`), feriados de 2026–2027 (nacionais, Sergipe e Aracaju) e vésperas
+- `test/` · testes da regra da escala e das telas (`npm test`)
 - `db/criar-master.sql` e `scripts/criar-master.js` · criar o Administrador Master
 - `public/` · app (HTML, CSS, JS), manifest, ícones, service worker, offline, 404 e erro
 

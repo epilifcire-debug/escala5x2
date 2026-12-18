@@ -1,6 +1,6 @@
 {
   "name": "escala5x2",
-  "version": "0.6.2",
+  "version": "0.7.0",
   "private": true,
   "description": "Escala 5x2 para 4 funcionários em duas turmas, com domingo extra, feriados opcionais e trocas. by: efcsys",
   "main": "server.js",
@@ -11,7 +11,7 @@
   "scripts": {
     "start": "node server.js",
     "criar-master": "node scripts/criar-master.js",
-    "test": "node --test test/"
+    "test": "node --test test/*.test.js"
   },
   "dependencies": {
     "bcryptjs": "^2.4.3",

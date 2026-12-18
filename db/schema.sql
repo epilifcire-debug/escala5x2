@@ -53,12 +53,15 @@ CREATE TABLE IF NOT EXISTS feriados (
 -- Feriado em que a empresa não abre: ninguém trabalha e ninguém marca presença.
 ALTER TABLE feriados ADD COLUMN IF NOT EXISTS fechado BOOLEAN NOT NULL DEFAULT FALSE;
 
+-- Véspera de Natal e de Ano Novo: funciona como feriado aberto (quem quiser coloca o nome).
+-- A coluna turma é da versão antiga (uma turma escolhida pela gestão) e não é mais usada.
 CREATE TABLE IF NOT EXISTS vesperas (
   data DATE PRIMARY KEY,
   nome TEXT NOT NULL,
   turma CHAR(1) CHECK (turma IN ('A','B'))
 );
 
+-- Nomes na lista de quem trabalha num feriado aberto ou numa véspera.
 CREATE TABLE IF NOT EXISTS feriado_escolhas (
   funcionario_id INT NOT NULL REFERENCES funcionarios(id) ON DELETE CASCADE,
   data DATE NOT NULL,
@@ -66,6 +69,18 @@ CREATE TABLE IF NOT EXISTS feriado_escolhas (
   atualizado_em TIMESTAMPTZ NOT NULL DEFAULT now(),
   PRIMARY KEY (funcionario_id, data)
 );
+
+-- Folga da semana de cada pessoa, mês a mês (1=segunda … 4=quinta), um dia por pessoa.
+-- origem: escolha (a pessoa se candidatou), gestao (a gestão mudou) ou revezamento (o sistema completou quando o mês começou).
+CREATE TABLE IF NOT EXISTS folgas_mes (
+  mes CHAR(7) NOT NULL CHECK (mes ~ '^[0-9]{4}-(0[1-9]|1[0-2])$'),
+  funcionario_id INT NOT NULL REFERENCES funcionarios(id) ON DELETE CASCADE,
+  dia SMALLINT NOT NULL CHECK (dia BETWEEN 1 AND 4),
+  origem TEXT NOT NULL DEFAULT 'escolha' CHECK (origem IN ('escolha','gestao','revezamento')),
+  atualizado_em TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (mes, funcionario_id)
+);
+CREATE UNIQUE INDEX IF NOT EXISTS folgas_mes_dia_uq ON folgas_mes (mes, dia);
 
 -- Ajustes de um dia (vêm das trocas aprovadas): status T/F e/ou horário.
 CREATE TABLE IF NOT EXISTS ajustes (

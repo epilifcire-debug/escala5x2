@@ -39,6 +39,11 @@ const hojeBR = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_P
 async function prepararBanco() {
   await q(`CREATE SCHEMA IF NOT EXISTS "${SCHEMA}"`);
   await q(fs.readFileSync(path.join(__dirname, 'db', 'schema.sql'), 'utf8'));
+  // Primeiro mês das folgas por mês: o mês em que esta versão subiu. Esse mês fica com a folga fixa de cada um
+  // (não gira um mês que já começou); o revezamento começa no mês seguinte.
+  await q(`UPDATE config SET valor = jsonb_set(valor, '{folgas_inicio}', to_jsonb($1::text))
+    WHERE chave='escala' AND NOT (valor ? 'folgas_inicio')`, [hojeBR().slice(0, 7)]);
+  await marcarMes();
   const { MASTER_LOGIN, MASTER_SENHA, MASTER_EMAIL, MASTER_NOME } = process.env;
   const { rows } = await q("SELECT 1 FROM usuarios WHERE papel='master' AND ativo LIMIT 1");
   if (!rows.length && MASTER_LOGIN && MASTER_SENHA) {
@@ -88,6 +93,7 @@ app.use(express.static(PUB, { index: false, setHeaders: (res) => res.set('Cache-
 // id numérico e data AAAA-MM-DD; o que vier fora disso para aqui com 404, sem chegar no banco.
 app.param('id', (req, res, next, v) => (/^\d{1,9}$/.test(v) ? next() : res.status(404).json({ erro: 'Não encontrado.' })));
 app.param('data', (req, res, next, v) => (Escala.isIso(v) ? next() : res.status(404).json({ erro: 'Data inválida.' })));
+app.param('mes', (req, res, next, v) => (Escala.isMes(v) ? next() : res.status(404).json({ erro: 'Mês inválido.' })));
 
 /* ---------- sessão ---------- */
 function abrirSessao(res, u) {
@@ -165,26 +171,70 @@ app.put('/api/me/senha', exigir(), async (req, res, next) => {
 });
 
 /* ---------- estado da escala ---------- */
-async function carregar() {
-  const [cfg, funcs, fer, vesp, aj, esc] = await Promise.all([
-    q("SELECT valor FROM config WHERE chave='escala'"),
-    q('SELECT id, nome, turma, folga_fixa, ativo FROM funcionarios ORDER BY turma, nome'),
-    q("SELECT to_char(data,'YYYY-MM-DD') AS data, nome, tipo, fechado FROM feriados ORDER BY data"),
-    q("SELECT to_char(data,'YYYY-MM-DD') AS data, nome, turma FROM vesperas ORDER BY data"),
-    q("SELECT funcionario_id, to_char(data,'YYYY-MM-DD') AS data, status, ini, fim FROM ajustes"),
-    q("SELECT funcionario_id, to_char(data,'YYYY-MM-DD') AS data, vai FROM feriado_escolhas")
+// qq: pool (padrão) ou o client de uma transação, para ler com a trava já tomada.
+async function carregar(qq = q) {
+  const [cfg, funcs, fer, vesp, aj, esc, folgas] = await Promise.all([
+    qq("SELECT valor FROM config WHERE chave='escala'"),
+    qq('SELECT id, nome, turma, folga_fixa, ativo FROM funcionarios ORDER BY turma, nome'),
+    qq("SELECT to_char(data,'YYYY-MM-DD') AS data, nome, tipo, fechado FROM feriados ORDER BY data"),
+    qq("SELECT to_char(data,'YYYY-MM-DD') AS data, nome FROM vesperas ORDER BY data"),
+    qq("SELECT funcionario_id, to_char(data,'YYYY-MM-DD') AS data, status, ini, fim FROM ajustes"),
+    qq("SELECT funcionario_id, to_char(data,'YYYY-MM-DD') AS data, vai FROM feriado_escolhas"),
+    qq('SELECT mes, funcionario_id, dia, origem FROM folgas_mes ORDER BY mes, dia')
   ]);
   return {
     config: (cfg.rows[0] && cfg.rows[0].valor) || Escala.CONFIG_PADRAO,
-    funcionarios: funcs.rows, feriados: fer.rows, vesperas: vesp.rows, ajustes: aj.rows, escolhas: esc.rows
+    funcionarios: funcs.rows, feriados: fer.rows, vesperas: vesp.rows, ajustes: aj.rows, escolhas: esc.rows, folgas: folgas.rows
   };
 }
+/* ---------- folgas do mês ---------- */
+const mesAtualBR = () => hojeBR().slice(0, 7);
+const MESES_A_FRENTE = 3;                     // dá para escolher a folga dos próximos 3 meses
+const sairDaEscalaLibera = (cq, mes, ids) => cq('DELETE FROM folgas_mes WHERE mes=$1 AND NOT (funcionario_id = ANY($2::int[]))', [mes, ids]);
+async function comTravaFolgas(fn) {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    await client.query("SELECT pg_advisory_xact_lock(hashtext('folgas'))");
+    const cq = (sql, p) => client.query(sql, p);
+    const r = await fn(cq);
+    await client.query(r && r.erro ? 'ROLLBACK' : 'COMMIT');
+    return r;
+  } catch (err) { await client.query('ROLLBACK').catch(() => {}); throw err; }
+  finally { client.release(); }
+}
+// Quando o mês começa, o sistema grava o dia de quem ainda não tem (pelo revezamento): o mês fica marcado
+// e não muda mais se alguém entrar ou sair depois. Também confere o mês anterior.
+function marcarMes() {
+  return comTravaFolgas(async (cq) => {
+    const e = Escala.criar(await carregar(cq));
+    const atual = mesAtualBR();
+    let gravou = 0;
+    for (const m of [Escala.mesMais(atual, -1), atual]) {
+      if (!e.inicio || m < e.inicio || !e.funcs.length || e.completo(m)) continue;
+      await sairDaEscalaLibera(cq, m, e.funcs.map((f) => f.id));
+      const dias = e.folgasDoMes(m), g = e.gravadas.get(m) || new Map();
+      for (const f of e.funcs) {
+        const dia = dias.get(String(f.id));
+        if (g.has(String(f.id)) || !dia) continue;
+        const r = await cq("INSERT INTO folgas_mes (mes, funcionario_id, dia, origem) VALUES ($1,$2,$3,'revezamento') ON CONFLICT DO NOTHING", [m, f.id, dia]);
+        gravou += r.rowCount;
+      }
+    }
+    return { gravou };
+  });
+}
+setInterval(() => marcarMes().catch((e) => console.error('Folgas do mês:', e.message)), 60 * 60e3).unref();
+
 const TROCA_SQL = `SELECT id, tipo, de_id, para_id, to_char(dia_folga,'YYYY-MM-DD') AS dia_folga, to_char(dia_cobre,'YYYY-MM-DD') AS dia_cobre,
   to_char(dia,'YYYY-MM-DD') AS dia, ini, fim, obs, etapa, recusada_por, criada_em FROM trocas`;
 
 app.get('/api/estado', exigir(), async (req, res, next) => {
   try {
-    const est = await carregar();
+    let est = await carregar();
+    const e = Escala.criar(est);
+    // Virou o mês (ou entrou alguém): marca as folgas do mês atual antes de mostrar.
+    if (e.inicio && e.funcs.length && !e.completo(mesAtualBR())) { await marcarMes(); est = await carregar(); }
     const u = req.u;
     const trocas = ehGestao(u)
       ? (await q(`${TROCA_SQL} WHERE etapa IN ('colega','gestor') OR atualizada_em > now() - interval '60 days' ORDER BY criada_em DESC LIMIT 200`)).rows
@@ -210,7 +260,7 @@ app.post('/api/escolhas', exigir('funcionario'), async (req, res, next) => {
     await client.query("SELECT pg_advisory_xact_lock(hashtext('escolha:' || $1))", [data]);
     const e = Escala.criar(await carregar());
     let erro = null;
-    if (!e.fer.has(data)) erro = 'Essa data não é feriado.';
+    if (!e.especial(data)) erro = 'Essa data não é feriado nem véspera.';
     else if (e.fechado(data)) erro = 'Nesse feriado a empresa fecha, ninguém trabalha.';
     else if (e.semFeriado(fid, data) !== 'T') erro = 'Nesse feriado você já está de folga.';
     else if (vai && e.nomesFeriado(data).filter((f) => String(f.id) !== String(fid)).length >= e.vagas()) erro = 'As vagas desse feriado já foram preenchidas.';
@@ -252,16 +302,67 @@ app.delete('/api/feriados/:data', gestao, async (req, res, next) => {
     res.json({ ok: true });
   } catch (e) { next(e); }
 });
-app.put('/api/vesperas/:data', gestao, async (req, res, next) => {
+/* ---------- folgas do mês: candidatura e ajuste da gestão ---------- */
+// Funcionário escolhe o dia de folga (1=segunda … 4=quinta) de um dos próximos meses; dia null tira o nome.
+// Quando todos da escala têm o dia, o mês está completo e só a gestão muda.
+app.post('/api/folgas', exigir('funcionario'), async (req, res, next) => {
   try {
-    const turma = req.body.turma;
-    if (!['A', 'B', null].includes(turma)) return res.status(400).json({ erro: 'Turma inválida.' });
-    const r = await q('UPDATE vesperas SET turma=$1 WHERE data=$2', [turma, req.params.data]);
-    if (!r.rowCount) return res.status(404).json({ erro: 'Véspera não encontrada.' });
-    res.json({ ok: true });
+    const fid = req.u.funcionario_id;
+    const mes = String(req.body.mes || '');
+    const dia = req.body.dia === null ? null : Number(req.body.dia);
+    if (!fid) return res.status(400).json({ erro: 'Seu login não está ligado a um funcionário.' });
+    const atual = mesAtualBR();
+    if (!Escala.isMes(mes) || mes <= atual || mes > Escala.mesMais(atual, MESES_A_FRENTE)) return res.status(400).json({ erro: `Dá para escolher a folga dos próximos ${MESES_A_FRENTE} meses.` });
+    if (dia !== null && !Escala.DIAS_FOLGA.includes(dia)) return res.status(400).json({ erro: 'Escolha um dia de segunda a quinta.' });
+    const r = await comTravaFolgas(async (cq) => {
+      const e = Escala.criar(await carregar(cq));
+      if (!e.funcs.some((f) => String(f.id) === String(fid))) return { erro: 'Você não está na escala.', status: 400 };
+      if (e.completo(mes)) return { erro: 'Esse mês já está completo. Para mudar, fale com a gestão.', status: 409 };
+      const g = e.gravadas.get(mes) || new Map();
+      const dono = dia !== null && [...g].find(([id, x]) => x.dia === dia && id !== String(fid));
+      if (dono) {
+        const f = e.funcs.find((x) => String(x.id) === dono[0]);
+        return { erro: `Esse dia já foi escolhido por ${String(f.nome).split(' ')[0]}.`, status: 409 };
+      }
+      await sairDaEscalaLibera(cq, mes, e.funcs.map((f) => f.id));
+      if (dia === null) await cq('DELETE FROM folgas_mes WHERE mes=$1 AND funcionario_id=$2', [mes, fid]);
+      else await cq(`INSERT INTO folgas_mes (mes, funcionario_id, dia, origem) VALUES ($1,$2,$3,'escolha')
+        ON CONFLICT (mes, funcionario_id) DO UPDATE SET dia=EXCLUDED.dia, origem='escolha', atualizado_em=now()`, [mes, fid, dia]);
+      return { ok: true };
+    });
+    if (r.erro) return res.status(r.status).json({ erro: r.erro });
+    res.json({ ok: true, completo: Escala.criar(await carregar()).completo(mes) });
+  } catch (e) {
+    if (e.code === '23505') return res.status(409).json({ erro: 'Esse dia acabou de ser escolhido por outra pessoa. Atualize e escolha outro.' });
+    next(e);
+  }
+});
+// Gestão muda o dia de alguém no mês atual ou num dos próximos. Se o dia já for de outra pessoa, as duas trocam.
+// dia null (só em mês que ainda não começou) devolve a pessoa para a escolha ou para o revezamento.
+app.put('/api/folgas/:mes/:id', gestao, async (req, res, next) => {
+  try {
+    const mes = req.params.mes, id = Number(req.params.id);
+    const dia = req.body.dia === null ? null : Number(req.body.dia);
+    const atual = mesAtualBR();
+    if (!Escala.isMes(mes) || mes < atual || mes > Escala.mesMais(atual, MESES_A_FRENTE)) return res.status(400).json({ erro: `Dá para mudar o mês atual e os próximos ${MESES_A_FRENTE}.` });
+    if (dia !== null && !Escala.DIAS_FOLGA.includes(dia)) return res.status(400).json({ erro: 'Escolha um dia de segunda a quinta.' });
+    if (dia === null && mes === atual) return res.status(400).json({ erro: 'No mês atual cada pessoa precisa ter um dia de folga.' });
+    const r = await comTravaFolgas(async (cq) => {
+      const e = Escala.criar(await carregar(cq));
+      if (!e.funcs.some((f) => f.id === id)) return { erro: 'Funcionário não está na escala.', status: 404 };
+      await sairDaEscalaLibera(cq, mes, e.funcs.map((f) => f.id));
+      if (dia === null) { await cq('DELETE FROM folgas_mes WHERE mes=$1 AND funcionario_id=$2', [mes, id]); return { ok: true }; }
+      const dias = e.folgasDoMes(mes), antigo = dias.get(String(id));
+      const outro = e.funcs.find((f) => f.id !== id && dias.get(String(f.id)) === dia);
+      await cq('DELETE FROM folgas_mes WHERE mes=$1 AND funcionario_id = ANY($2::int[])', [mes, [id, outro ? outro.id : id]]);
+      await cq("INSERT INTO folgas_mes (mes, funcionario_id, dia, origem) VALUES ($1,$2,$3,'gestao')", [mes, id, dia]);
+      if (outro && antigo) await cq("INSERT INTO folgas_mes (mes, funcionario_id, dia, origem) VALUES ($1,$2,$3,'gestao')", [mes, outro.id, antigo]);
+      return { ok: true, trocou: outro ? outro.nome : null };
+    });
+    if (r.erro) return res.status(r.status).json({ erro: r.erro });
+    res.json(r);
   } catch (e) { next(e); }
 });
-
 /* ---------- trocas ---------- */
 app.post('/api/trocas', exigir('funcionario'), async (req, res, next) => {
   try {
@@ -391,8 +492,15 @@ const emailOk = (e) => !e || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(e));
 app.post('/api/funcionarios', gestao, async (req, res, next) => {
   const client = await pool.connect();
   try {
-    const { nome, turma, folga_fixa, login, email, senha } = req.body;
-    if (!String(nome || '').trim() || !turmaOk(turma) || !folgaOk(folga_fixa)) return res.status(400).json({ erro: 'Informe nome, turma e folga fixa (de segunda a quinta).' });
+    const { nome, turma, login, email, senha } = req.body;
+    let { folga_fixa } = req.body;
+    // Folga padrão opcional: sem ela, fica com o primeiro dia de segunda a quinta sem ninguém. A folga de cada mês sai das folgas do mês.
+    if (folga_fixa === undefined || folga_fixa === null || folga_fixa === '') {
+      const usados = new Set((await client.query('SELECT folga_fixa FROM funcionarios WHERE ativo')).rows.map((r) => Number(r.folga_fixa)));
+      folga_fixa = [1, 2, 3, 4].find((d) => !usados.has(d));
+      if (!folga_fixa) return res.status(409).json({ erro: 'Já tem uma pessoa de folga em cada dia de segunda a quinta. Tire alguém da escala para entrar outra pessoa.' });
+    }
+    if (!String(nome || '').trim() || !turmaOk(turma) || !folgaOk(folga_fixa)) return res.status(400).json({ erro: 'Informe nome e turma.' });
     if (login && (!loginOk(login) || String(senha || '').length < 6)) return res.status(400).json({ erro: 'O usuário precisa de 3 a 30 letras ou números, e a senha de pelo menos 6 caracteres.' });
     if (!emailOk(email)) return res.status(400).json({ erro: 'Confira o e-mail.' });
     await client.query('BEGIN');
@@ -432,6 +540,7 @@ app.put('/api/config', gestao, async (req, res, next) => {
       if (!Array.isArray(h[k]) || !Escala.isHora(h[k][0]) || !Escala.isHora(h[k][1]) || h[k][0] >= h[k][1]) return res.status(400).json({ erro: 'Confira os horários.' });
     }
     const nova = Object.assign({}, atual, { horarios: h });
+    if (b.revezar !== undefined) nova.revezar = b.revezar === true;
     if (b.turma_domingo_par !== undefined) { if (!turmaOk(b.turma_domingo_par)) return res.status(400).json({ erro: 'Turma inválida.' }); nova.turma_domingo_par = b.turma_domingo_par; }
     await q("INSERT INTO config (chave, valor) VALUES ('escala',$1) ON CONFLICT (chave) DO UPDATE SET valor=EXCLUDED.valor", [nova]);
     res.json({ ok: true });
