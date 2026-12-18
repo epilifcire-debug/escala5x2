@@ -96,6 +96,8 @@ function setTema(t) {
 let ST = null;      // resposta de /api/estado
 let E = null;       // motor da escala
 let USERS = null;   // lista de usuários (master)
+let TROCAR = false; // entrou com a senha provisória: só a tela de nova senha até trocar
+const PROVISORIA = '123mudar';
 const UI = { view: 'semana', anchor: monday(hoje()), tipo: 'folga' };
 
 function toast(m) { const t = $('#toast'); t.textContent = m; t.classList.add('on'); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove('on'), 2600); }
@@ -108,7 +110,8 @@ async function api(method, url, body) {
     throw Object.assign(new Error('Sem conexão. Confira a internet e tente de novo.'), { offline: true });
   }
   const data = await r.json().catch(() => ({}));
-  if (r.status === 401 && url !== '/api/login') { ST = null; go('login'); throw new Error(data.erro || 'Entre de novo.'); }
+  if (r.status === 401 && url !== '/api/login') { ST = null; TROCAR = false; go('login'); throw new Error(data.erro || 'Entre de novo.'); }
+  if (r.status === 403 && data.trocar_senha) { ST = null; TROCAR = true; go('novasenha'); throw Object.assign(new Error(data.erro || 'Crie sua nova senha para continuar.'), { trocar: true }); }
   if (!r.ok) throw Object.assign(new Error(data.erro || 'Algo deu errado. Tente de novo.'), { status: r.status });
   return data;
 }
@@ -173,6 +176,36 @@ function login() {
    <p class="note" style="margin-top:14px">Esqueceu a senha? Peça para a gestão redefinir.</p>
    <div class="ver">${SIG}<br><span class="mono">${VER}</span></div>
   </section></div></div>`;
+}
+
+/* ---------- nova senha (depois de entrar com a senha provisória) ---------- */
+function novaSenha() {
+  return `<div class="auth"><div class="auth-card">
+  <section class="auth-painel">
+   <div class="logo-full"><img class="tl" src="/icons/logo-claro.webp" width="520" height="612" alt="Escala de Trabalho, gestão de turnos"><img class="td" src="/icons/logo-escuro.webp" width="520" height="612" alt="Escala de Trabalho, gestão de turnos"></div>
+   <p class="auth-s">Sua senha foi redefinida. Crie uma senha só sua para continuar.</p>
+  </section>
+  <section class="auth-form">
+   ${btnTema()}
+   <h1 class="sr">Escala 5x2</h1>
+   <h2 class="auth-h">Nova senha</h2><p class="mut auth-sub">Você entrou com a senha provisória. Escolha a nova senha para abrir sua escala.</p>
+   <form id="fNovaSenha" class="formg" novalidate>
+    <label>Nova senha<input name="nova" type="password" autocomplete="new-password" minlength="6" required></label>
+    <label>Confirmar nova senha<input name="confirmar" type="password" autocomplete="new-password" minlength="6" required></label>
+    <p class="note">Pelo menos 6 caracteres, diferente de ${PROVISORIA}.</p>
+    <p class="err" id="novaErr" role="alert"></p>
+    <button class="btn pri" type="submit">Salvar e entrar</button>
+   </form>
+   <button class="btn ghost sm" data-act="sair" style="margin-top:14px;align-self:flex-start">Sair</button>
+   <div class="ver">${SIG}<br><span class="mono">${VER}</span></div>
+  </section></div></div>`;
+}
+// Mesmas regras do servidor, para avisar antes de enviar.
+function conferirNova(nova, confirmar) {
+  if (String(nova || '').length < 6) return 'A nova senha precisa ter pelo menos 6 caracteres.';
+  if (String(nova).trim().toLowerCase() === PROVISORIA) return 'Escolha uma senha diferente da provisória.';
+  if (nova !== confirmar) return 'As duas senhas não são iguais.';
+  return '';
 }
 
 /* entrada com onda: ondaTela do efcsys-skills (skills/efeitos-site/login-onda.js), em JS puro.
@@ -513,6 +546,7 @@ function conta() {
   <form class="panel formg" id="fSenha" style="max-width:460px" novalidate><h3>Trocar senha</h3>
    <label>Senha atual<input type="password" name="atual" autocomplete="current-password" required></label>
    <label>Nova senha<input type="password" name="nova" autocomplete="new-password" minlength="6" required></label>
+   <label>Confirmar nova senha<input type="password" name="confirmar" autocomplete="new-password" minlength="6" required></label>
    <p class="err" id="senhaErr" role="alert"></p>
    <div><button class="btn pri" type="submit">Salvar senha</button></div>
   </form>
@@ -539,9 +573,13 @@ async function render() {
   const r = (location.hash || '#inicio').slice(1) || 'inicio';
   const app = $('#app');
   if (r === 'login') { app.innerHTML = login(); tsPintar(); setTimeout(() => { const i = $('#fLogin [name=login]'); if (i) i.focus(); }, 0); return; }
+  if (r === 'novasenha') {
+    if (!TROCAR) { go('inicio'); return; }
+    app.innerHTML = novaSenha(); tsPintar(); setTimeout(() => { const i = $('#fNovaSenha [name=nova]'); if (i) i.focus(); }, 0); return;
+  }
   if (!ST) {
     try { carregando = carregando || carregar(); await carregando; }
-    catch (e) { carregando = null; if (!ST && location.hash !== '#login') app.innerHTML = erro(e.message); return; }
+    catch (e) { carregando = null; if (!ST && !e.trocar && location.hash !== '#login' && location.hash !== '#novasenha') app.innerHTML = erro(e.message); return; }
     carregando = null;
   }
   app.innerHTML = (ROUTES[r] || nao)();
@@ -574,7 +612,7 @@ const selTurma = (v) => `<select name="turma">${['A', 'B'].map((t) => `<option v
 document.addEventListener('click', async (ev) => {
   const t = ev.target.closest('button,a'); if (!t) return;
   const d = t.dataset;
-  if (d.act === 'sair') { await api('POST', '/api/logout').catch(() => {}); ST = null; go('login'); return; }
+  if (d.act === 'sair') { await api('POST', '/api/logout').catch(() => {}); ST = null; TROCAR = false; go('login'); return; }
   if (d.act === 'tema') { const e = temaAtual() !== 'dark'; setTema(e ? 'dark' : 'light'); tsAnimar(e); return; }
   if (d.act === 'recarregar') { ST = null; render(); return; }
   if (d.view) { UI.view = d.view; render(); return; }
@@ -618,8 +656,9 @@ document.addEventListener('click', async (ev) => {
     return;
   }
   if (d.reset) {
-    dialogo(`<h2>Redefinir senha</h2><label>Nova senha<input name="senha" type="text" minlength="6" required></label><p class="note">Passe a senha nova para a pessoa. Ela pode trocar depois em Conta.</p>`,
-      async (fd) => { await api('PUT', `/api/usuarios/${d.reset}`, { senha: fd.get('senha') }); toast('Senha redefinida'); });
+    const u = (USERS || []).find((x) => x.id === Number(d.reset));
+    dialogo(`<h2>Redefinir senha${u ? ` de ${esc(first(u.nome))}` : ''}</h2><p>A senha vai virar <b class="mono">${PROVISORIA}</b>.</p><p class="note">Passe essa senha para a pessoa. No próximo login ela cai direto na tela de nova senha e só usa o app depois de trocar. Se ela estiver com o app aberto, vai precisar entrar de novo.</p>`,
+      async () => { await api('PUT', `/api/usuarios/${d.reset}`, { redefinir: true }); toast(`Senha redefinida para ${PROVISORIA}`); });
     return;
   }
   if (d.ativo) { acao(() => api('PUT', `/api/usuarios/${d.ativo}`, { ativo: d.v === '1' }), d.v === '1' ? 'Usuário desbloqueado' : 'Usuário bloqueado'); return; }
@@ -641,7 +680,19 @@ document.addEventListener('submit', async (ev) => {
   if (f.id === 'fLogin') {
     ev.preventDefault();
     const b = f.querySelector('button'), errEl = $('#loginErr'); errEl.textContent = ''; b.disabled = true;
-    try { await api('POST', '/api/login', Object.fromEntries(new FormData(f))); entrarComOnda(); }
+    try {
+      const r = await api('POST', '/api/login', Object.fromEntries(new FormData(f)));
+      if (r.trocar_senha) { TROCAR = true; go('novasenha'); return; }
+      entrarComOnda();
+    } catch (e) { errEl.textContent = e.message; b.disabled = false; }
+  }
+  if (f.id === 'fNovaSenha') {
+    ev.preventDefault();
+    const b = f.querySelector('[type=submit]'), errEl = $('#novaErr'), dados = Object.fromEntries(new FormData(f));
+    const aviso = conferirNova(dados.nova, dados.confirmar);
+    errEl.textContent = aviso; if (aviso) return;
+    b.disabled = true;
+    try { await api('PUT', '/api/me/senha', dados); TROCAR = false; entrarComOnda(); setTimeout(() => toast('Senha nova salva'), 1200); }
     catch (e) { errEl.textContent = e.message; b.disabled = false; }
   }
   if (f.id === 'fTroca') {
@@ -674,7 +725,9 @@ document.addEventListener('submit', async (ev) => {
   }
   if (f.id === 'fSenha') {
     ev.preventDefault();
-    try { await api('PUT', '/api/me/senha', Object.fromEntries(new FormData(f))); f.reset(); toast('Senha trocada'); }
+    const dados = Object.fromEntries(new FormData(f)), aviso = conferirNova(dados.nova, dados.confirmar);
+    if (aviso) { $('#senhaErr').textContent = aviso; return; }
+    try { await api('PUT', '/api/me/senha', dados); f.reset(); $('#senhaErr').textContent = ''; toast('Senha trocada'); }
     catch (e) { $('#senhaErr').textContent = e.message; }
   }
 });

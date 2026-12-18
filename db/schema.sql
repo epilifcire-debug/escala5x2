@@ -28,6 +28,8 @@ CREATE TABLE IF NOT EXISTS usuarios (
 );
 -- Muda quando a senha é trocada ou redefinida: as sessões antigas deixam de valer.
 ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS sessao_v INT NOT NULL DEFAULT 0;
+-- Senha provisória (redefinida pelo Admin Master): a pessoa precisa criar uma senha nova antes de usar o app.
+ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS trocar_senha BOOLEAN NOT NULL DEFAULT FALSE;
 -- Regra da empresa: duas pessoas não folgam no mesmo dia (folgas de segunda a quinta).
 -- Antes do índice: se já houver folga repetida ou fora de segunda a quinta, redistribui de segunda a quinta
 -- (turma A primeiro). Quem passar de 4 pessoas ativas sai da escala até a gestão ajustar.

@@ -36,7 +36,11 @@ function rodar(est) {
     location: { hash: '#inicio' }, navigator: {}, localStorage: { getItem() {}, setItem() {} },
     matchMedia: () => ({ matches: true }), scrollTo() {}, confirm: () => true,
     VERSAO: 'v0.7.0',
-    fetch: async (url, opt = {}) => { chamadas.push([opt.method, url, opt.body]); return { ok: true, status: 200, json: async () => (url === '/api/estado' ? est : url === '/api/usuarios' ? [] : { ok: true }) }; },
+    fetch: async (url, opt = {}) => {
+      chamadas.push([opt.method, url, opt.body]);
+      if (est.trocar && url !== '/api/me/senha' && url !== '/api/login' && url !== '/api/logout') return { ok: false, status: 403, json: async () => ({ erro: 'Crie sua nova senha para continuar.', trocar_senha: true }) };
+      return { ok: true, status: 200, json: async () => (url === '/api/estado' ? est : url === '/api/usuarios' ? (est.usuarios || []) : url === '/api/login' ? { ok: true, trocar_senha: !!est.trocar } : { ok: true }) };
+    },
     document: { querySelector: (s) => el(s), querySelectorAll: () => [], addEventListener: (t, f) => { ouvintes[t] = f; }, documentElement: { dataset: {} }, body: { appendChild() {} } },
     addEventListener: (t, f) => { ouvintes['w:' + t] = f; }
   };
@@ -44,7 +48,7 @@ function rodar(est) {
   vm.createContext(ctx);
   vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'public', 'app.js'), 'utf8'), ctx);
   const ir = async (rota) => { ctx.location.hash = `#${rota}`; await ouvintes['w:hashchange'](); await new Promise((r) => setImmediate(r)); return els['#app'].innerHTML; };
-  return { ir, ouvintes, chamadas };
+  return { ir, ouvintes, chamadas, ctx, els };
 }
 const leilane = { id: 10, nome: 'Leilane', login: 'leilane', papel: 'funcionario', funcionario_id: 1 };
 const gestor = { id: 1, nome: 'Eric Filipe', login: 'eric', papel: 'master', funcionario_id: null };
@@ -94,4 +98,59 @@ test('escolher um dia chama a API com o mês e o dia', async () => {
   const c = chamadas.find(([m, u]) => m === 'POST' && u === '/api/folgas');
   assert.ok(c);
   assert.deepEqual(JSON.parse(c[2]), { mes: mesProx, dia: 3 });
+});
+
+// Formulário simulado: FormData lê os campos de form._dados.
+function formulario(id, dados) {
+  return { id, _dados: dados, querySelector: () => ({ disabled: false }) };
+}
+function comFormData(ctx) {
+  ctx.FormData = class { constructor(f) { this.f = f; } *[Symbol.iterator]() { yield* Object.entries(this.f._dados); } get(k) { return this.f._dados[k]; } };
+  ctx.Object = Object;
+}
+
+test('com a senha provisória, qualquer tela leva para a nova senha', async () => {
+  const est = Object.assign(estado(leilane, []), { trocar: true });
+  const { ctx, ouvintes, els } = rodar(est);
+  ctx.location.hash = '#inicio';
+  await ouvintes['w:hashchange']();
+  await new Promise((r) => setImmediate(r));
+  assert.equal(ctx.location.hash.replace('#', ''), 'novasenha');
+  ctx.location.hash = '#novasenha'; // o navegador grava com #
+  await ouvintes['w:hashchange']();
+  const html = els['#app'].innerHTML;
+  assert.match(html, /Nova senha/);
+  assert.match(html, /name="confirmar"/);
+  assert.match(html, /id="fNovaSenha"/);
+  assert.match(html, /diferente de 123mudar/);
+  assert.match(html, /by: efcsys/);
+  assert.match(html, /v0\.7\.0/);
+  assert.doesNotMatch(html, /undefined|NaN/);
+});
+
+test('login com a senha provisória abre a nova senha e a troca manda nova e confirmação', async () => {
+  const est = Object.assign(estado(leilane, []), { trocar: true });
+  const { ctx, ouvintes, chamadas } = rodar(est);
+  comFormData(ctx);
+  ctx.location.hash = '#login';
+  await ouvintes['w:hashchange']();
+  await ouvintes.submit({ target: formulario('fLogin', { login: 'leilane', senha: '123mudar' }), preventDefault() {} });
+  assert.equal(ctx.location.hash.replace('#', ''), 'novasenha');
+  // senhas diferentes: avisa e não chama a API
+  await ouvintes.submit({ target: formulario('fNovaSenha', { nova: 'segredo1', confirmar: 'segredo2' }), preventDefault() {} });
+  assert.ok(!chamadas.some(([m, u]) => m === 'PUT' && u === '/api/me/senha'));
+  // provisória de novo: também não
+  await ouvintes.submit({ target: formulario('fNovaSenha', { nova: '123mudar', confirmar: '123mudar' }), preventDefault() {} });
+  assert.ok(!chamadas.some(([m, u]) => m === 'PUT' && u === '/api/me/senha'));
+  await ouvintes.submit({ target: formulario('fNovaSenha', { nova: 'segredo1', confirmar: 'segredo1' }), preventDefault() {} });
+  const c = chamadas.find(([m, u]) => m === 'PUT' && u === '/api/me/senha');
+  assert.ok(c);
+  assert.deepEqual(JSON.parse(c[2]), { nova: 'segredo1', confirmar: 'segredo1' });
+});
+
+test('sem senha provisória, a tela de nova senha não abre', async () => {
+  const { ctx, ouvintes } = rodar(estado(leilane, []));
+  ctx.location.hash = '#novasenha';
+  await ouvintes['w:hashchange']();
+  assert.equal(ctx.location.hash.replace('#', ''), 'inicio');
 });

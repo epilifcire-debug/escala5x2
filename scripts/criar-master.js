@@ -26,7 +26,7 @@ if (senha.length < 6) { console.error('A senha precisa ter pelo menos 6 caracter
   const hash = await bcrypt.hash(senha, 10);
   await pool.query(
     `INSERT INTO usuarios (nome, login, email, senha_hash, papel) VALUES ($1,$2,$3,$4,'master')
-     ON CONFLICT ((lower(login))) DO UPDATE SET senha_hash=EXCLUDED.senha_hash, papel='master', ativo=TRUE,
+     ON CONFLICT ((lower(login))) DO UPDATE SET senha_hash=EXCLUDED.senha_hash, papel='master', ativo=TRUE, trocar_senha=FALSE,
        email=COALESCE(EXCLUDED.email, usuarios.email)`,
     [nome || 'Eric Filipe', login, email || null, hash]
   );

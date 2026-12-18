@@ -22,12 +22,21 @@ by: [efcsys](https://www.efcsys.com)
 
 Papéis: Funcionário, Gestão e Administrador Master. Login com nome de usuário ou e-mail; o e-mail é opcional e não precisa de confirmação.
 
+## Senha provisória (v0.7.2)
+
+- Em **Usuários**, o Admin Master toca em **Redefinir senha** e a senha da pessoa vira `123mudar`. O banco guarda só o hash, marca a conta como "precisa trocar a senha" (`usuarios.trocar_senha`) e derruba as sessões abertas dela.
+- No próximo login com `123mudar`, o app abre direto a tela **Nova senha** (nova senha + confirmar). Até trocar, o servidor recusa qualquer outra rota da API (só passa `PUT /api/me/senha`), para todos os papéis.
+- A nova senha precisa ter pelo menos 6 caracteres, as duas precisam ser iguais e não pode ser `123mudar`. Ao salvar, a marca sai, as outras sessões da pessoa são encerradas e ela entra no painel.
+- Em **Conta**, a troca comum agora também pede a confirmação da nova senha.
+- A coluna `trocar_senha` é criada sozinha no boot (sem SQL manual). Criar o Admin Master pelo script ou pelo SQL limpa a marca.
+
 ## Estrutura
 
 - `server.js` · servidor Express (API, sessão em cookie httpOnly, páginas 404 e de erro)
 - `lib/escala.js` · regra da escala, usada pelo servidor e pelo navegador
+- `lib/senha.js` · senha provisória e regra da nova senha
 - `db/schema.sql` · tabelas (inclusive `folgas_mes`), feriados de 2026–2027 (nacionais, Sergipe e Aracaju) e vésperas
-- `test/` · testes da regra da escala e das telas (`npm test`)
+- `test/` · testes da regra da escala, da senha e das telas (`npm test`)
 - `db/criar-master.sql` e `scripts/criar-master.js` · criar o Administrador Master
 - `public/` · app (HTML, CSS, JS), manifest, ícones, service worker, offline, 404 e erro
 

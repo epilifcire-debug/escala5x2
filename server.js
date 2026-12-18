@@ -8,6 +8,7 @@ const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const { Pool } = require('pg');
 const Escala = require('./lib/escala');
+const Senha = require('./lib/senha');
 const pkg = require('./package.json');
 
 const VERSAO = `v${pkg.version}`;
@@ -105,7 +106,7 @@ async function usuarioDaSessao(req) {
   if (!t) return null;
   try {
     const { uid, v } = jwt.verify(t, JWT_SECRET);
-    const { rows } = await q(`SELECT u.id, u.nome, u.login, u.email, u.papel, u.funcionario_id, u.sessao_v FROM usuarios u
+    const { rows } = await q(`SELECT u.id, u.nome, u.login, u.email, u.papel, u.funcionario_id, u.sessao_v, u.trocar_senha FROM usuarios u
       LEFT JOIN funcionarios f ON f.id = u.funcionario_id
       WHERE u.id=$1 AND u.ativo AND (u.papel <> 'funcionario' OR f.ativo IS NOT FALSE)`, [uid]);
     const u = rows[0];
@@ -118,6 +119,8 @@ const exigir = (...papeis) => async (req, res, next) => {
   try {
     const u = await usuarioDaSessao(req);
     if (!u) return res.status(401).json({ erro: 'Entre de novo para continuar.' });
+    // Senha provisória: até trocar, só a troca de senha passa (vale para qualquer papel).
+    if (u.trocar_senha && !Senha.liberadaNaTroca(req.method, req.path)) return res.status(403).json({ erro: 'Crie sua nova senha para continuar.', trocar_senha: true });
     if (papeis.length && !papeis.includes(u.papel)) return res.status(403).json({ erro: 'Você não tem acesso a isso.' });
     req.u = u; next();
   } catch (e) { next(e); }
@@ -153,18 +156,24 @@ app.post('/api/login', async (req, res, next) => {
     if (!u || !confere) { falhou(ip); return res.status(401).json({ erro: 'Usuário ou senha não conferem.' }); }
     tentativas.delete(ip);
     abrirSessao(res, u);
-    res.json({ ok: true });
+    res.json({ ok: true, trocar_senha: !!u.trocar_senha });
   } catch (e) { next(e); }
 });
 app.post('/api/logout', (req, res) => { res.clearCookie(COOKIE, { path: '/' }); res.json({ ok: true }); });
 
 app.put('/api/me/senha', exigir(), async (req, res, next) => {
   try {
-    const { atual, nova } = req.body;
-    if (!nova || String(nova).length < 6) return res.status(400).json({ erro: 'A nova senha precisa ter pelo menos 6 caracteres.' });
-    const { rows } = await q('SELECT senha_hash FROM usuarios WHERE id=$1', [req.u.id]);
-    if (!(await bcrypt.compare(String(atual || ''), rows[0].senha_hash))) return res.status(400).json({ erro: 'A senha atual não confere.' });
-    const r = await q('UPDATE usuarios SET senha_hash=$1, sessao_v=sessao_v+1 WHERE id=$2 RETURNING id, sessao_v', [await bcrypt.hash(String(nova), 10), req.u.id]);
+    const { atual, nova, confirmar } = req.body;
+    // Troca da senha provisória: a pessoa acabou de entrar com ela, então não pede a atual, mas pede a confirmação.
+    const provisoria = !!req.u.trocar_senha;
+    const erro = Senha.validarNova(nova, confirmar, provisoria);
+    if (erro) return res.status(400).json({ erro });
+    if (!provisoria) {
+      const { rows } = await q('SELECT senha_hash FROM usuarios WHERE id=$1', [req.u.id]);
+      if (!(await bcrypt.compare(String(atual || ''), rows[0].senha_hash))) return res.status(400).json({ erro: 'A senha atual não confere.' });
+    }
+    // sessao_v+1 encerra as outras sessões; esta ganha um cookie novo.
+    const r = await q('UPDATE usuarios SET senha_hash=$1, trocar_senha=FALSE, sessao_v=sessao_v+1 WHERE id=$2 RETURNING id, sessao_v', [await bcrypt.hash(String(nova), 10), req.u.id]);
     abrirSessao(res, r.rows[0]);
     res.json({ ok: true });
   } catch (e) { next(e); }
@@ -572,12 +581,13 @@ app.post('/api/usuarios', master, async (req, res, next) => {
 app.put('/api/usuarios/:id', master, async (req, res, next) => {
   try {
     const id = Number(req.params.id);
-    const { ativo, senha, papel } = req.body;
+    const { ativo, senha, papel, redefinir } = req.body;
     if (!(await q('SELECT 1 FROM usuarios WHERE id=$1', [id])).rowCount) return res.status(404).json({ erro: 'Usuário não encontrado.' });
     if (id === req.u.id && (ativo === false || (papel && papel !== 'master'))) return res.status(400).json({ erro: 'Você não pode tirar o seu próprio acesso de Admin Master.' });
-    if (senha !== undefined) {
-      if (String(senha).length < 6) return res.status(400).json({ erro: 'A senha precisa ter pelo menos 6 caracteres.' });
-      await q('UPDATE usuarios SET senha_hash=$1, sessao_v=sessao_v+1 WHERE id=$2', [await bcrypt.hash(String(senha), 10), id]);
+    // Redefinir: a senha vira a provisória (123mudar), as sessões abertas caem e a pessoa troca no próximo login.
+    // (senha vem do app antigo, ainda em cache durante a atualização; também vira a provisória.)
+    if (redefinir === true || senha !== undefined) {
+      await q('UPDATE usuarios SET senha_hash=$1, trocar_senha=TRUE, sessao_v=sessao_v+1 WHERE id=$2', [await bcrypt.hash(Senha.PROVISORIA, 10), id]);
     }
     if (typeof ativo === 'boolean') await q('UPDATE usuarios SET ativo=$1, sessao_v=sessao_v+CASE WHEN $1 THEN 0 ELSE 1 END WHERE id=$2', [ativo, id]);
     if (papel && ['master', 'gestor', 'funcionario'].includes(papel)) await q('UPDATE usuarios SET papel=$1 WHERE id=$2', [papel, id]);
