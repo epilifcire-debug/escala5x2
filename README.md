@@ -9,7 +9,7 @@ by: [efcsys](https://www.efcsys.com)
 - Turma A trabalha das 10:00 às 16:00 e turma B das 16:00 às 22:00 (ajustável em Equipe).
 - De segunda a sábado cada pessoa trabalha 5 dias e tem uma folga de segunda a quinta, num dia só dela (duas pessoas nunca folgam no mesmo dia). O domingo é a segunda folga.
 - Folgas do mês: em **Folgas**, cada funcionário escolhe o dia da folga dos próximos 3 meses (cada dia tem uma vaga). Quando todos escolhem, o mês fica completo e travado; só a gestão muda.
-- Revezamento: quem não escolher fica com o dia seguinte ao do mês anterior (seg → ter → qua → qui → seg). Quando o mês começa, o sistema grava esses dias e o mês fica marcado na escala. A gestão pode desligar o giro em Equipe (aí repete o mesmo dia) e mudar o dia de qualquer pessoa no mês atual e nos próximos (se o dia for de outra pessoa, as duas trocam).
+- Revezamento: quem não escolher fica com o dia seguinte ao do mês anterior (seg → ter → qua → qui → seg). No último dia do mês, o sistema grava esses dias do mês seguinte e ele fica marcado na escala, para cada um saber a folga com antecedência. A gestão pode desligar o giro em Equipe (aí repete o mesmo dia) e mudar o dia de qualquer pessoa no mês atual e nos próximos (se o dia for de outra pessoa, as duas trocam).
 - O mês em que a versão 0.7.0 subiu fica com a folga fixa de cada um; o revezamento começa no mês seguinte.
 - Aos domingos uma turma trabalha das 14:00 às 20:00 como dia extra, fora do 5x2, alternando toda semana. O app conta os domingos extras de cada um no mês.
 - Feriado é opcional: quem estaria na escala marca se vai. Quem vai faz das 14:00 às 20:00.

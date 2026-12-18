@@ -203,14 +203,16 @@ async function comTravaFolgas(fn) {
   } catch (err) { await client.query('ROLLBACK').catch(() => {}); throw err; }
   finally { client.release(); }
 }
-// Quando o mês começa, o sistema grava o dia de quem ainda não tem (pelo revezamento): o mês fica marcado
-// e não muda mais se alguém entrar ou sair depois. Também confere o mês anterior.
+// No último dia do mês, o sistema grava as folgas do mês seguinte de quem ainda não escolheu (pelo revezamento),
+// para cada um saber com antecedência. O mês fica marcado e não muda mais se alguém entrar ou sair depois.
+// Também confere o mês atual e o anterior (caso o app tenha ficado parado na virada).
+const ultimoDiaBR = () => { const h = hojeBR(); return Escala.mesDe(Escala.addD(Escala.fromIso(h), 1)) !== h.slice(0, 7); };
+const mesesParaMarcar = () => { const a = mesAtualBR(); return [Escala.mesMais(a, -1), a, ...(ultimoDiaBR() ? [Escala.mesMais(a, 1)] : [])]; };
 function marcarMes() {
   return comTravaFolgas(async (cq) => {
     const e = Escala.criar(await carregar(cq));
-    const atual = mesAtualBR();
     let gravou = 0;
-    for (const m of [Escala.mesMais(atual, -1), atual]) {
+    for (const m of mesesParaMarcar()) {
       if (!e.inicio || m < e.inicio || !e.funcs.length || e.completo(m)) continue;
       await sairDaEscalaLibera(cq, m, e.funcs.map((f) => f.id));
       const dias = e.folgasDoMes(m), g = e.gravadas.get(m) || new Map();
@@ -233,8 +235,8 @@ app.get('/api/estado', exigir(), async (req, res, next) => {
   try {
     let est = await carregar();
     const e = Escala.criar(est);
-    // Virou o mês (ou entrou alguém): marca as folgas do mês atual antes de mostrar.
-    if (e.inicio && e.funcs.length && !e.completo(mesAtualBR())) { await marcarMes(); est = await carregar(); }
+    // Último dia do mês, virada ou alguém novo na escala: marca as folgas antes de mostrar.
+    if (e.inicio && e.funcs.length && mesesParaMarcar().some((m) => m >= e.inicio && !e.completo(m))) { await marcarMes(); est = await carregar(); }
     const u = req.u;
     const trocas = ehGestao(u)
       ? (await q(`${TROCA_SQL} WHERE etapa IN ('colega','gestor') OR atualizada_em > now() - interval '60 days' ORDER BY criada_em DESC LIMIT 200`)).rows

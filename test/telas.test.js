@@ -61,7 +61,7 @@ test('funcionário vê as folgas do próximo mês com previsão e pode escolher'
   assert.doesNotMatch(html, /data-vesp=/);
   assert.match(html, /v0\.7\.0/);
   const ini = await ir('inicio');
-  assert.match(ini, /Escolha o dia antes de o mês começar/);
+  assert.match(ini, /Escolha o dia até o penúltimo dia do mês/);
 });
 
 test('mês completo trava a escolha do funcionário', async () => {
