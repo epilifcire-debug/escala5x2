@@ -60,6 +60,7 @@ Papéis: Funcionário, Gestão e Administrador Master. Login com nome de usuári
 - Todos os dias com a mesma largura e o mesmo cabeçalho (dia da semana em cima, número com dois dígitos embaixo), em tabela de largura fixa. O mês inteiro cabe no computador; no celular o quadro rola de lado e já abre com o dia de hoje à vista.
 - O cabeçalho usa classes próprias (`b-hoje`, `b-fer`, `b-dom`). Antes usava `td` e `hol`, que batiam com o `.td` do tema (escondia o dia de hoje no modo claro) e com o `.hol` da lista de feriados (o 24, o 25 e o 31 viravam grade e saíam do lugar).
 - Hoje fica com o número num quadrinho azul; feriado e véspera com uma faixa amarela em cima; domingo com fundo cinza claro.
+- Na visão Semana da Escala, cada dia de trabalho mostra o horário embaixo do código. A legenda, o texto "Como a escala gira", o Início e as turmas em Equipe mostram o horário do período que está na tela (com antes e depois quando muda no meio).
 
 ## Estrutura
 
