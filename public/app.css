@@ -346,3 +346,11 @@ animation:painel-entra .9s cubic-bezier(.65,0,.35,1) both}
 @media(max-width:560px){.mud{flex-direction:column;align-items:flex-start}.mud .btn{padding:0}.extras{grid-template-columns:1fr 1fr}}
 .formg .err:empty{display:none}
 .note a,.mut a,.panel p a{color:var(--ac)}
+/* Escala: controles parados ao trocar de semana ou mês (v0.8.1) */
+.esc-head>.esc-tit{flex:1 1 220px}
+.esc-ctl{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:flex-end}
+.esc-nav{display:flex;gap:6px}
+.esc-nav .btn{min-width:44px}
+.btn.imp{width:12.5em;justify-content:flex-start;overflow:hidden;white-space:nowrap}
+.btn.imp span{overflow:hidden;text-overflow:ellipsis}
+@media(max-width:860px){.esc-ctl{justify-content:flex-start;width:100%}.btn.imp{order:3}}

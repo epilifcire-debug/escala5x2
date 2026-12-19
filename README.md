@@ -70,6 +70,10 @@ Papéis: Funcionário, Gestão e Administrador Master. Login com nome de usuári
 - Feriados, vésperas e usuários com texto em frase, sem metadados separados por "·" nem pills.
 - Conta: nome, papel, Sair e a assinatura com a versão. Login com o mesmo layout; a transição em onda para o painel não mudou.
 
+## Escala com controles parados (v0.8.1)
+
+- Na tela Escala, Imprimir, Semana/Mês e ‹ Hoje › ficam sempre no mesmo lugar ao trocar de semana ou de mês: o botão Imprimir tem largura fixa (cabe "Imprimir fevereiro") e o período usa dois dígitos no dia ("06 set a 12 set").
+
 ## Estrutura
 
 - `server.js` · servidor Express (API, sessão em cookie httpOnly, páginas 404 e de erro)
