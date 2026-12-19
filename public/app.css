@@ -111,17 +111,20 @@ svg.i{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stro
 
 /* quadro */
 .board{overflow-x:auto;border:1px solid var(--line);border-radius:14px;background:var(--sf)}
-.board table{border-collapse:collapse;width:100%;min-width:640px}
-.board th,.board td{border-bottom:1px solid var(--line);border-left:1px solid var(--line);text-align:center;padding:0;height:44px;font-size:13px}
-.board thead th{font-weight:500;color:var(--mut);padding:8px 2px;height:auto}
-.board thead th .n{display:block;color:var(--ink);font-weight:600;font-size:15px}
-.board th.nm{text-align:left;padding:0 12px;position:sticky;left:0;background:var(--sf);z-index:1;border-left:0;min-width:130px;font-weight:500}
+.board table{border-collapse:collapse;width:100%;table-layout:fixed}
+.board th,.board td{border-bottom:1px solid var(--line);border-left:1px solid var(--line);text-align:center;padding:0;height:44px;font-size:13px;overflow:hidden;white-space:nowrap}
+.board thead th{font-weight:500;color:var(--mut);padding:6px 0;height:58px;vertical-align:middle}
+.board thead th.bd .wd{display:block;font-size:12px;line-height:16px}
+.board thead th.bd .n{display:block;margin:2px auto 0;width:24px;height:24px;line-height:24px;border-radius:7px;color:var(--ink);font-weight:600;font-size:14px}
+.board th.nm{width:120px;text-align:left;padding:0 12px;position:sticky;left:0;background:var(--sf);z-index:1;border-left:0;font-weight:500;overflow:hidden;text-overflow:ellipsis}
 .board td.T{color:var(--ac);font-weight:600}
 .board td.Hy{background:var(--warnsoft);color:var(--warn);font-weight:600}
 .board td.Hq{background:var(--warnsoft);color:var(--warn)}
-.board th.sun{background:var(--sf2)}
-.board th.hol{color:var(--warn)}
-.board th.td .n{color:var(--ac)}
+.board th.b-dom{background:var(--sf2)}
+.board th.b-fer .wd{color:var(--warn);font-weight:600}
+.board th.b-fer{box-shadow:inset 0 3px 0 var(--warn)}
+.board thead th.b-hoje .n{background:var(--ac);color:var(--acink)}
+@media(max-width:560px){.board th.nm{width:88px;padding:0 8px;font-size:13px}}
 .board tr.cov td{color:var(--mut);height:36px}
 .board tr.cov td.low{color:var(--bad);font-weight:600}
 .legend{display:flex;flex-wrap:wrap;gap:8px 18px;font-size:13px;color:var(--mut);margin-top:12px}
@@ -281,3 +284,4 @@ animation:painel-entra .9s cubic-bezier(.65,0,.35,1) both}
 .aviso svg.i{color:var(--ac);margin-top:2px}
 .aviso p{margin:0}
 .fl-aviso{margin:0 0 2.5mm;padding:1.6mm 2.5mm;border:.4mm solid #111;font-size:8.5pt;font-weight:500}
+.board td.b-dom.T{background:var(--sf2)}

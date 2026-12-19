@@ -55,6 +55,12 @@ Papéis: Funcionário, Gestão e Administrador Master. Login com nome de usuári
 - O formulário de Horários em Equipe mostra o horário que vale hoje. Se a mudança já começou, salvar ali grava na mudança (os dias antes dela não mudam). A regra está em `lib/config.js`.
 - Domingo e feriado (14:00 às 20:00) e vésperas (09:00 às 18:00) seguem como estão.
 
+## Quadro do mês (v0.7.6)
+
+- Todos os dias com a mesma largura e o mesmo cabeçalho (dia da semana em cima, número com dois dígitos embaixo), em tabela de largura fixa. O mês inteiro cabe no computador; no celular o quadro rola de lado e já abre com o dia de hoje à vista.
+- O cabeçalho usa classes próprias (`b-hoje`, `b-fer`, `b-dom`). Antes usava `td` e `hol`, que batiam com o `.td` do tema (escondia o dia de hoje no modo claro) e com o `.hol` da lista de feriados (o 24, o 25 e o 31 viravam grade e saíam do lugar).
+- Hoje fica com o número num quadrinho azul; feriado e véspera com uma faixa amarela em cima; domingo com fundo cinza claro.
+
 ## Estrutura
 
 - `server.js` · servidor Express (API, sessão em cookie httpOnly, páginas 404 e de erro)

@@ -318,17 +318,20 @@ function weekCards(id, start) {
 function nextOf(id, pred) { const t = hoje(); for (let i = 0; i < 90; i++) { const d = addD(t, i); if (pred(E.status(id, d), d)) return d; } return null; }
 function board(start, days, compact) {
   const ds = [...Array(days)].map((_, i) => addD(start, i)), t = iso(hoje());
-  const th = ds.map((d) => { const k = iso(d), h = E.fer.get(k) || E.vesp.get(k); return `<th class="${d.getDay() === 0 ? 'sun' : ''} ${h ? 'hol' : ''} ${k === t ? 'td' : ''}" title="${h ? esc(h.nome) : ''}">${WD[d.getDay()]}<span class="n mono">${d.getDate()}</span></th>`; }).join('');
+  // Classes próprias do quadro (b-...): "td" e "hol" batiam com o .td do tema (escondia o dia de hoje) e com o .hol da lista de feriados (virava grade).
+  const th = ds.map((d) => { const k = iso(d), h = E.fer.get(k) || E.vesp.get(k); const cl = ['bd', d.getDay() === 0 ? 'b-dom' : '', h ? 'b-fer' : '', k === t ? 'b-hoje' : ''].filter(Boolean).join(' ');
+    return `<th class="${cl}" title="${h ? esc(h.nome) : ''}"${k === t ? ' aria-current="date"' : ''}><span class="wd">${WD[d.getDay()]}</span><span class="n mono">${String(d.getDate()).padStart(2, '0')}</span></th>`; }).join('');
   const rows = ativos().map((f) => `<tr><th class="nm"><span class="dot ${f.turma}"></span> ${esc(compact ? first(f.nome) : f.nome)}</th>${ds.map((d) => {
     const s = E.status(f.id, d);
     const c = s === 'T' ? 'T' : s === 'Hy' ? 'Hy' : s === 'Hq' ? 'Hq' : 'F';
     const txt = s === 'X' ? '×' : s === 'T' ? (d.getDay() === 0 ? 'D' : 'T') : s === 'Hy' ? 'F✓' : s === 'Hq' ? '?' : '';
     const desc = s === 'X' ? 'empresa fechada' : s === 'T' ? 'trabalho' : s === 'Hy' ? 'feriado, trabalha' : s === 'Hq' ? 'feriado, vaga aberta' : 'folga';
-    return `<td class="${c} ${c === 'F' ? 'hatch' : ''}" aria-label="${esc(f.nome)}, ${fmt(d)}: ${desc}">${txt}</td>`;
+    const col = `${d.getDay() === 0 ? ' b-dom' : ''}${E.fer.get(iso(d)) || E.vesp.get(iso(d)) ? ' b-fer' : ''}`;
+    return `<td class="${c}${c === 'F' ? ' hatch' : ''}${col}" aria-label="${esc(f.nome)}, ${fmt(d)}: ${desc}">${txt}</td>`;
   }).join('')}</tr>`).join('');
   const cov = `<tr class="cov"><th class="nm mut">Na escala</th>${ds.map((d) => { const c = E.cobertura(d); return `<td class="mono ${c.baixa ? 'low' : ''}">${c.n}</td>`; }).join('')}</tr>`;
   if (!ativos().length) return `<div class="panel"><p class="mut">Ainda não há funcionários cadastrados.${gestao() ? ' Cadastre a equipe em <a href="#equipe">Equipe</a>.' : ''}</p></div>`;
-  return `<div class="board"><table style="min-width:${130 + days * 36}px"><thead><tr><th class="nm"></th>${th}</tr></thead><tbody>${rows}${cov}</tbody></table></div>`;
+  return `<div class="board"><table style="min-width:${120 + days * 27}px"><thead><tr><th class="nm"></th>${th}</tr></thead><tbody>${rows}${cov}</tbody></table></div>`;
 }
 const H = () => E.horariosEm(hoje());   // horários que valem hoje (já com a mudança de horário, se começou)
 /* Aviso da mudança de horário: aparece desde que ela é marcada até uma semana depois de começar. */
@@ -662,6 +665,15 @@ async function render() {
   app.innerHTML = (ROUTES[r] || nao)();
   tsPintar();
   window.scrollTo(0, 0);
+  mostrarHoje();
+}
+/* Quadro do mês rola de lado: deixa o dia de hoje à vista, logo depois da coluna dos nomes. */
+function mostrarHoje() {
+  document.querySelectorAll('.board').forEach((bd) => {
+    const hj = bd.querySelector && bd.querySelector('th.b-hoje'), nm = bd.querySelector && bd.querySelector('th.nm');
+    if (!hj || !nm || bd.scrollWidth <= bd.clientWidth) return;
+    bd.scrollLeft = Math.max(0, hj.offsetLeft - nm.offsetWidth - hj.offsetWidth * 2);
+  });
 }
 async function recarregar() { await carregar(); render(); }
 async function acao(fn, ok) {

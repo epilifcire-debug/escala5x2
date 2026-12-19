@@ -243,3 +243,21 @@ test('sem mudança marcada, nada de aviso', async () => {
   const { ir } = rodar(estado(leilane, []));
   assert.doesNotMatch(await ir('inicio'), /class="aviso"/);
 });
+
+test('quadro do mês: classes próprias, nenhum dia escondido pelo tema nem virando grade de feriado', async () => {
+  const est = estado(gestor, []);
+  const ano = Number(hojeIso.slice(0, 4));
+  est.vesperas = [{ data: `${ano}-12-24`, nome: 'Véspera de Natal' }, { data: `${ano}-12-31`, nome: 'Véspera de Ano Novo' }];
+  const { ir, ouvintes } = rodar(est);
+  await ir('escala');
+  await ouvintes.click({ target: { dataset: { view: 'mes' }, closest() { return this; } } });
+  await new Promise((r) => setImmediate(r));
+  const html = await ir('escala');
+  const ths = html.match(/<th class="bd[^"]*"/g) || [];
+  const dias = new Date(Number(hojeIso.slice(0, 4)), Number(hojeIso.slice(5, 7)), 0).getDate();
+  assert.equal(ths.length, dias);
+  // .td esconde no tema claro e .hol é a linha da lista de feriados: o quadro não pode usar essas classes
+  assert.doesNotMatch(html, /<th class="[^"]*\b(td|hol|sun)\b/);
+  assert.equal((html.match(/b-hoje/g) || []).length, 1);
+  assert.match(html, /<span class="wd">/);
+});
