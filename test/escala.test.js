@@ -166,3 +166,26 @@ test('ajudantes de mês', () => {
   assert.equal(Escala.mesDe('2027-01-31'), '2027-01');
   assert.ok(Escala.isMes('2027-12') && !Escala.isMes('2027-13') && !Escala.isMes('2027-1'));
 });
+
+test('v0.8.2: toda semana cada pessoa tem uma folga só, também na semana que vira o mês', () => {
+  const e = montar();
+  for (let seg = Escala.fromIso('2026-12-14'); seg < Escala.fromIso('2028-01-03'); seg = Escala.addD(seg, 7)) {
+    for (const f of FUNCS) {
+      const n = [0, 1, 2, 3, 4, 5].filter((i) => e.base(f.id, Escala.addD(seg, i)) === 'F').length;
+      assert.equal(n, 1, `${f.nome} na semana de ${Escala.iso(seg)}`);
+    }
+  }
+});
+
+test('v0.8.2: a semana que vira o mês segue o mês em que começou; dezembro e janeiro não mudam', () => {
+  const e = montar();
+  // 29/03/2027 é segunda: a semana inteira segue março (Leilane qui, Rafael seg, Eric ter, Shirley qua).
+  assert.equal(e.mesDaFolga('2027-04-01'), '2027-03');
+  assert.equal(e.status(1, '2027-04-01'), 'F');      // quinta 01/04: Leilane, pela folga de março
+  assert.equal(e.status(4, '2027-04-01'), 'T');      // Shirley já folgou na quarta 31/03
+  assert.equal(e.status(4, '2027-04-08'), 'F');      // na semana seguinte vale abril (Shirley qui)
+  // Semana de 28/12/2026: segue dezembro, como antes.
+  assert.equal(e.status(4, '2026-12-31'), 'F');
+  assert.equal(e.status(1, '2026-12-28'), 'F');
+  assert.equal(e.status(4, '2027-01-04'), 'F');      // segunda 04/01: Shirley, pela folga de janeiro
+});

@@ -56,3 +56,18 @@ test('salvar só o revezamento (sem horários) mantém tudo', () => {
   assert.deepEqual(r.config.periodos_horario, [MUD]);
   assert.deepEqual(r.config.horarios.A, ['10:00', '16:00']);
 });
+
+test('v0.8.2: o horário de uma mudança marcada não entra nos horários de hoje (senão valeria para os dias antes)', () => {
+  const com = novosHorarios(ATUAL, { mudanca: MUD }, '2026-12-18').config;
+  const hojeForm = { A: ['10:00', '16:00'], B: ['16:00', '22:00'], especial: ['14:00', '20:00'], vespera: ['09:00', '18:00'] };
+  const r = novosHorarios(com, { horarios: Object.assign({}, hojeForm, { A: ['10:00', '17:12'], B: ['14:48', '22:00'] }) }, '2026-12-19');
+  assert.match(r.erro, /começa em 21\/12.*vale até 20\/12/);
+  // Salvar o formulário sem mexer nos horários (só a turma do domingo, por exemplo) continua funcionando.
+  const ok = novosHorarios(com, { horarios: hojeForm }, '2026-12-19');
+  assert.ok(!ok.erro);
+  assert.deepEqual(ok.config.horarios.A, ['10:00', '16:00']);
+  // Outro horário qualquer continua podendo ser salvo.
+  assert.ok(!novosHorarios(com, { horarios: Object.assign({}, hojeForm, { A: ['09:00', '15:00'] }) }, '2026-12-19').erro);
+  // Depois que a mudança começou, o formulário edita o período e não há bloqueio.
+  assert.ok(!novosHorarios(com, { horarios: Object.assign({}, hojeForm, { A: ['10:00', '17:12'], B: ['14:48', '22:00'] }) }, '2026-12-21').erro);
+});

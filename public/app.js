@@ -451,7 +451,7 @@ function escala() {
    <div class="esc-nav"><button class="btn sm" data-nav="-1" aria-label="Anterior">‹</button><button class="btn sm" data-nav="0">Hoje</button><button class="btn sm" data-nav="1" aria-label="Próximo">›</button></div></div></div>
   ${avisoMudanca()}${board(start, days, UI.view === 'mes')}
   <div class="legend"><span><i style="background:var(--sf)"></i><b style="color:var(--ac)">T</b> trabalho</span><span><i style="background:var(--sf)"></i><b style="color:var(--ac)">D</b> domingo extra, ${H().especial.join('–')}</span><span><i class="hatch"></i>folga, <b>×</b> empresa fechada</span><span><i style="background:var(--warnsoft)"></i>feriado: <b>F✓</b> trabalha, <b>?</b> vaga aberta (feriados e vésperas de Natal e Ano Novo)</span><span><span class="dot A"></span> turma A, ${hTurmaEm('A', start, fimP)} <span class="dot B" style="margin-left:8px"></span> turma B, ${hTurmaEm('B', start, fimP)}</span></div>
-  <div class="panel" style="margin-top:20px"><h3>Como a escala gira</h3><p class="mut" style="margin-top:6px;max-width:70ch">Neste período a turma A trabalha ${hTurmaEm('A', start, fimP)} e a turma B ${hTurmaEm('B', start, fimP)}. De segunda a sábado cada pessoa trabalha 5 dias e tem uma folga de segunda a quinta, num dia só dela, para nunca faltarem duas pessoas no mesmo dia; o domingo é a segunda folga. O dia da folga vale para o mês: cada pessoa escolhe o seu em Folgas, e quem não escolher fica com o dia do revezamento, que o sistema marca no último dia do mês anterior. Aos domingos uma turma trabalha das ${H().especial.join(' às ')} como dia extra, fora do 5x2, e a outra folga, alternando toda semana. Quem for trabalhar no feriado também faz das ${H().especial.join(' às ')}. O domingo pode ser trocado com alguém da outra turma. Nas vésperas de Natal e Ano Novo (24/12 e 31/12) quem quiser trabalhar coloca o nome, como nos feriados, e o horário é das ${H().vespera.join(' às ')}.</p></div>`);
+  <div class="panel" style="margin-top:20px"><h3>Como a escala gira</h3><p class="mut" style="margin-top:6px;max-width:70ch">Neste período a turma A trabalha ${hTurmaEm('A', start, fimP)} e a turma B ${hTurmaEm('B', start, fimP)}. De segunda a sábado cada pessoa trabalha 5 dias e tem uma folga de segunda a quinta, num dia só dela, para nunca faltarem duas pessoas no mesmo dia; o domingo é a segunda folga. O dia da folga vale para o mês, e a semana que vira o mês segue o mês em que começou, para ninguém ficar sem folga ou com duas na mesma semana. Cada pessoa escolhe o seu em Folgas, e quem não escolher fica com o dia do revezamento, que o sistema marca no último dia do mês anterior. Aos domingos uma turma trabalha das ${H().especial.join(' às ')} como dia extra, fora do 5x2, e a outra folga, alternando toda semana. Quem for trabalhar no feriado também faz das ${H().especial.join(' às ')}. O domingo pode ser trocado com alguém da outra turma. Nas vésperas de Natal e Ano Novo (24/12 e 31/12) quem quiser trabalhar coloca o nome, como nos feriados, e o horário é das ${H().vespera.join(' às ')}.</p></div>`);
 }
 function feriadoRow(h, mine, id) {
   const x = fromIso(h.data), cal = `<div class="cal"><span>${MES[x.getMonth()]}</span><b class="mono">${x.getDate()}</b></div>`;
@@ -599,13 +599,13 @@ function painelMudanca() {
 }
 function equipe() {
   if (!gestao()) return nao();
-  const h = H(), mes = hoje(), ate = addD(hoje(), 60);
+  const h = H(), mes = hoje(), ate = addD(hoje(), 60), proxMud = E.periodos.find((p) => p.desde > iso(hoje()));
   // Todo mundo que pode trabalhar: funcionários cadastrados (ativos ou não) e logins de funcionário ainda sem turma.
   const pessoas = [...ST.funcionarios.map((e) => ({ k: `f${e.id}`, nome: e.nome, f: e })), ...(ST.contas || []).map((u) => ({ k: `u${u.id}`, nome: u.nome, f: null }))]
     .sort((x, y) => x.nome.localeCompare(y.nome, 'pt-BR'));
   const atual = (f) => (f && f.ativo ? f.turma : '');
   const linha = ({ k, nome, f }) => {
-    const t = atual(f), sub = f ? (f.ativo ? `Folga de ${MESL[mes.getMonth()]}: ${WDL[E.folgaDe(f.id, mes)] || 'sem dia'}` : 'Fora da escala') : 'Login novo, ainda sem turma';
+    const t = atual(f), sub = f ? (f.ativo ? `Folga de ${MESL[mes.getMonth()]}: ${WDL[E.folgasDoMes(Escala.mesDe(mes)).get(String(f.id))] || 'sem dia'}` : 'Fora da escala') : 'Login novo, ainda sem turma';
     const op = [['A', 'Turma A'], ['B', 'Turma B'], ['', 'Fora']].map(([v, l]) => `<label><input type="radio" name="t_${k}" value="${v}" ${t === v ? 'checked' : ''}><span>${l}</span></label>`).join('');
     return `<div class="pess"><div class="pess-n"><span class="dot ${t || 'X'}"></span><div><b>${esc(nome)}</b><span class="note">${sub}</span></div></div>
      <div class="seg3" role="radiogroup" aria-label="Turma de ${esc(nome)}">${op}</div>
@@ -623,7 +623,7 @@ function equipe() {
     <button class="btn pri" type="submit">Salvar turmas</button>
    </form>
    <div class="grid2">
-    <form class="panel formg" id="fHor"><h2>Horários e regras</h2><p class="note">Horário que vale hoje. Para mudar a partir de um dia, use a mudança com data.</p>
+    <form class="panel formg" id="fHor"><h2>Horários e regras</h2><p class="note">${proxMud ? `Horário que vale até ${fmtCurto(addD(fromIso(proxMud.desde), -1))}. O horário novo de ${fmtCurto(proxMud.desde)} fica na mudança com data.` : 'Horário que vale hoje. Para mudar a partir de um dia, use a mudança com data.'}</p>
      <div class="hlista">${hrow('A', 'Turma A')}${hrow('B', 'Turma B')}${hrow('especial', 'Domingo e feriado')}${hrow('vespera', '24/12 e 31/12')}</div>
      <label>Turma no domingo desta semana<select name="tdom">${['A', 'B'].map((t) => `<option value="${t}" ${E.turmaDomingo(addD(monday(hoje()), 6)) === t ? 'selected' : ''}>Turma ${t}</option>`).join('')}</select></label>
      <label class="check"><input type="checkbox" name="revezar" ${E.cfg.revezar !== false ? 'checked' : ''}><span><b>Revezar as folgas todo mês</b><span class="note" style="display:block">Quem não escolher o dia fica com o dia seguinte ao do mês anterior. Desmarcado, repete o mesmo dia.</span></span></label>

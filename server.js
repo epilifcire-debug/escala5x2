@@ -183,16 +183,22 @@ app.put('/api/me/senha', exigir(), async (req, res, next) => {
 
 /* ---------- estado da escala ---------- */
 // qq: pool (padrão) ou o client de uma transação, para ler com a trava já tomada.
+const CARREGAR_SQL = [
+  "SELECT valor FROM config WHERE chave='escala'",
+  'SELECT id, nome, turma, folga_fixa, ativo FROM funcionarios ORDER BY turma, nome',
+  "SELECT to_char(data,'YYYY-MM-DD') AS data, nome, tipo, fechado FROM feriados ORDER BY data",
+  "SELECT to_char(data,'YYYY-MM-DD') AS data, nome FROM vesperas ORDER BY data",
+  "SELECT funcionario_id, to_char(data,'YYYY-MM-DD') AS data, status, ini, fim FROM ajustes",
+  "SELECT funcionario_id, to_char(data,'YYYY-MM-DD') AS data, vai FROM feriado_escolhas",
+  'SELECT mes, funcionario_id, dia, origem FROM folgas_mes ORDER BY mes, dia'
+];
 async function carregar(qq = q) {
-  const [cfg, funcs, fer, vesp, aj, esc, folgas] = await Promise.all([
-    qq("SELECT valor FROM config WHERE chave='escala'"),
-    qq('SELECT id, nome, turma, folga_fixa, ativo FROM funcionarios ORDER BY turma, nome'),
-    qq("SELECT to_char(data,'YYYY-MM-DD') AS data, nome, tipo, fechado FROM feriados ORDER BY data"),
-    qq("SELECT to_char(data,'YYYY-MM-DD') AS data, nome FROM vesperas ORDER BY data"),
-    qq("SELECT funcionario_id, to_char(data,'YYYY-MM-DD') AS data, status, ini, fim FROM ajustes"),
-    qq("SELECT funcionario_id, to_char(data,'YYYY-MM-DD') AS data, vai FROM feriado_escolhas"),
-    qq('SELECT mes, funcionario_id, dia, origem FROM folgas_mes ORDER BY mes, dia')
-  ]);
+  // Com o pool, as leituras vão juntas. Dentro de uma transação (um client só), uma de cada vez:
+  // o pg avisa que várias ao mesmo tempo no mesmo client deixam de funcionar na próxima versão.
+  let r;
+  if (qq === q) r = await Promise.all(CARREGAR_SQL.map((s) => qq(s)));
+  else { r = []; for (const s of CARREGAR_SQL) r.push(await qq(s)); }
+  const [cfg, funcs, fer, vesp, aj, esc, folgas] = r;
   return {
     config: (cfg.rows[0] && cfg.rows[0].valor) || Escala.CONFIG_PADRAO,
     funcionarios: funcs.rows, feriados: fer.rows, vesperas: vesp.rows, ajustes: aj.rows, escolhas: esc.rows, folgas: folgas.rows

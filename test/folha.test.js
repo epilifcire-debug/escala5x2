@@ -136,3 +136,10 @@ test('folha de dezembro com a mudança: aviso no topo, linha do dia 21 e horári
   assert.doesNotMatch(jan, /fl-aviso/);
   assert.match(jan, /Turma A <span class="m">10:00–17:12<\/span><\/span>/);
 });
+
+test('v0.8.2: folha avisa quando o começo do mês segue a folga do mês anterior', () => {
+  const html = Folha.montar(E(), { ano: 2027, mes: 5, agora: new Date(2027, 4, 20, 10, 0), versao: 'v0.8.2' });
+  assert.match(html, /De 01 a 03\/06 vale a folga de maio, porque a semana começou em maio\./);
+  const dez = Folha.montar(E(), { ano: 2026, mes: 11, agora: new Date(2026, 11, 19, 10, 0), versao: 'v0.8.2' });
+  assert.doesNotMatch(dez, /fl-herda/); // 01 a 03/12 seguem novembro, mas o dia de cada um é o mesmo: sem aviso
+});

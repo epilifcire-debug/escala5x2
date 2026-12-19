@@ -74,6 +74,12 @@ Papéis: Funcionário, Gestão e Administrador Master. Login com nome de usuári
 
 - Na tela Escala, Imprimir, Semana/Mês e ‹ Hoje › ficam sempre no mesmo lugar ao trocar de semana ou de mês: o botão Imprimir tem largura fixa (cabe "Imprimir fevereiro") e o período usa dois dígitos no dia ("06 set a 12 set").
 
+## Correções da revisão de bugs (v0.8.2)
+
+- Folga na semana que vira o mês: a folga seguia o dia do calendário, então na semana em que o mês muda (ex.: 29/03 a 04/04/2027) uma pessoa ficava sem folga e outra com duas. Agora a semana inteira segue o mês em que começou (o da segunda-feira); a folga desse mês já está marcada quando a semana começa. Dezembro e janeiro não mudam. A folha avisa quando o começo do mês segue a folga do mês anterior.
+- Horários de hoje em Equipe: digitar ali o horário de uma mudança que ainda vai começar gravava esse horário também para os dias antes da mudança. Agora o servidor recusa e explica; o texto do formulário diz até quando vale o horário de hoje.
+- Leituras dentro das transações de folgas uma de cada vez (o pg avisava que várias juntas no mesmo client deixam de funcionar na próxima versão).
+
 ## Estrutura
 
 - `server.js` · servidor Express (API, sessão em cookie httpOnly, páginas 404 e de erro)
