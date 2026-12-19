@@ -13,7 +13,7 @@ by: [efcsys](https://www.efcsys.com)
 - O mês em que a versão 0.7.0 subiu fica com a folga fixa de cada um; o revezamento começa no mês seguinte.
 - Aos domingos uma turma trabalha das 14:00 às 20:00 como dia extra, fora do 5x2, alternando toda semana. O app conta os domingos extras de cada um no mês.
 - Feriado é opcional: quem estaria na escala marca se vai. Quem vai faz das 14:00 às 20:00.
-- Vésperas de Natal e Ano Novo (24/12 e 31/12): funcionam como feriado aberto. Quem estaria na escala coloca o nome até completar as vagas, das 10:00 às 18:00 (ajustável em Equipe).
+- Vésperas de Natal e Ano Novo (24/12 e 31/12): funcionam como feriado aberto. Quem estaria na escala coloca o nome até completar as vagas, das 09:00 às 18:00 (ajustável em Equipe). Cada pessoa pode colocar o nome em só uma das duas: escolheu o 24, o 31 fica travado (e o contrário).
 - Trocas:
   - **Folga** (segunda a sábado): o colega aceita, depois a gestão aprova.
   - **Domingo** (com alguém da outra turma): o colega aceita, depois a gestão aprova. O domingo continua com 2 pessoas.
@@ -29,6 +29,14 @@ Papéis: Funcionário, Gestão e Administrador Master. Login com nome de usuári
 - A nova senha precisa ter pelo menos 6 caracteres, as duas precisam ser iguais e não pode ser `123mudar`. Ao salvar, a marca sai, as outras sessões da pessoa são encerradas e ela entra no painel.
 - Em **Conta**, a troca comum agora também pede a confirmação da nova senha.
 - A coluna `trocar_senha` é criada sozinha no boot (sem SQL manual). Criar o Admin Master pelo script ou pelo SQL limpa a marca.
+
+## Calendário e vésperas (v0.7.3)
+
+- **Semana do Início:** no celular cada dia vira um quadrinho com o código do quadro da Escala (`T` trabalho, `D` domingo extra, `F✓` feriado com o nome na lista, `?` vaga aberta, `×` empresa fechada, listras para folga). Tocar num dia mostra o resumo embaixo (status, horário, nome do feriado). Com espaço (área da semana a partir de 680px, por container query) o dia vira cartão com o texto inteiro, sem sair do quadro. Entrada curta em cascata (25ms por dia) e nada de animação com `prefers-reduced-motion`.
+- **Quadro da Escala:** cada dia tem no mínimo 36px; no mês a tabela rola dentro do próprio quadro e o texto não vaza da célula.
+- **Folgas:** aparecem só o 24 e o 31 do próximo fim de ano (`Escala.vesperasDaVez`); as vésperas de 2027 continuam no banco e entram sozinhas quando chegar a vez.
+- **Uma véspera por pessoa:** com o nome no 24, o 31 fica travado (e o contrário), com aviso e cadeado na tela. O servidor confere de novo em `POST /api/escolhas` (409) e trava por pessoa, para dois toques juntos não passarem.
+- Horário das vésperas: **09:00 às 18:00** (padrão; a gestão ainda pode mudar em Equipe).
 
 ## Estrutura
 

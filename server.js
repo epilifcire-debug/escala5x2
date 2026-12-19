@@ -268,14 +268,17 @@ app.post('/api/escolhas', exigir('funcionario'), async (req, res, next) => {
   try {
     await client.query('BEGIN');
     // Uma pessoa por vez na lista da mesma data, para não passar das vagas.
+    // E uma escolha por vez da mesma pessoa, para a regra de uma véspera só valer mesmo com dois cliques juntos.
+    await client.query("SELECT pg_advisory_xact_lock(hashtext('escolha-func:' || $1))", [String(fid)]);
     await client.query("SELECT pg_advisory_xact_lock(hashtext('escolha:' || $1))", [data]);
     const e = Escala.criar(await carregar());
     let erro = null;
     if (!e.especial(data)) erro = 'Essa data não é feriado nem véspera.';
     else if (e.fechado(data)) erro = 'Nesse feriado a empresa fecha, ninguém trabalha.';
     else if (e.semFeriado(fid, data) !== 'T') erro = 'Nesse feriado você já está de folga.';
+    else if (vai && e.outraVespera(fid, data)) erro = `Você já colocou o nome na véspera de ${e.outraVespera(fid, data).slice(8, 10)}/12. Cada pessoa trabalha em só uma das vésperas.`;
     else if (vai && e.nomesFeriado(data).filter((f) => String(f.id) !== String(fid)).length >= e.vagas()) erro = 'As vagas desse feriado já foram preenchidas.';
-    if (erro) { await client.query('ROLLBACK'); return res.status(erro.startsWith('As vagas') ? 409 : 400).json({ erro }); }
+    if (erro) { await client.query('ROLLBACK'); return res.status(erro.startsWith('As vagas') || erro.startsWith('Você já colocou') ? 409 : 400).json({ erro }); }
     if (vai) await client.query(`INSERT INTO feriado_escolhas (funcionario_id, data, vai) VALUES ($1,$2,TRUE)
       ON CONFLICT (funcionario_id, data) DO UPDATE SET vai=TRUE, atualizado_em=now()`, [fid, data]);
     else await client.query('DELETE FROM feriado_escolhas WHERE funcionario_id=$1 AND data=$2', [fid, data]);

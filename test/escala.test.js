@@ -106,7 +106,7 @@ test('véspera de Natal: candidatura como feriado, sem turma fechada', () => {
   assert.equal(e.status(4, '2026-12-24'), 'F');
   assert.deepEqual([1, 2, 3].map((id) => e.status(id, '2026-12-24')), ['Hq', 'Hq', 'Hq']);
   assert.equal(e.cobertura('2026-12-24').baixa, true);
-  assert.deepEqual(e.horario(1, '2026-12-24'), ['10:00', '18:00']);
+  assert.deepEqual(e.horario(1, '2026-12-24'), ['09:00', '18:00']);
   e = montar({ escolhas: [{ funcionario_id: 1, data: '2026-12-24', vai: true }, { funcionario_id: 3, data: '2026-12-24', vai: true }] });
   assert.deepEqual([1, 2, 3].map((id) => e.status(id, '2026-12-24')), ['Hy', 'Hn', 'Hy']);
   assert.deepEqual(e.nomesFeriado('2026-12-24').map((f) => f.id), [1, 3]);
@@ -114,6 +114,37 @@ test('véspera de Natal: candidatura como feriado, sem turma fechada', () => {
   assert.equal(e.cobertura('2026-12-24').baixa, false);
   // Natal continua fechado.
   assert.equal(e.status(1, '2026-12-25'), 'X');
+});
+
+test('uma véspera por pessoa: com o nome no 31, o 24 fica travado (e o contrário)', () => {
+  let e = montar({ escolhas: [{ funcionario_id: 1, data: '2026-12-31', vai: true }] });
+  assert.equal(e.parVespera('2026-12-24'), '2026-12-31');
+  assert.equal(e.parVespera('2026-12-31'), '2026-12-24');
+  assert.equal(e.parVespera('2026-12-23'), null);
+  assert.equal(e.outraVespera(1, '2026-12-24'), '2026-12-31');
+  assert.equal(e.status(1, '2026-12-31'), 'Hy');
+  assert.equal(e.status(1, '2026-12-24'), 'Hn');
+  // quem não pegou nenhuma continua livre para as duas
+  assert.equal(e.outraVespera(2, '2026-12-24'), null);
+  assert.equal(e.status(2, '2026-12-24'), 'Hq');
+  // o contrário
+  e = montar({ escolhas: [{ funcionario_id: 3, data: '2026-12-24', vai: true }] });
+  assert.equal(e.outraVespera(3, '2026-12-31'), '2026-12-24');
+  assert.equal(e.status(3, '2026-12-31'), 'Hn');
+  // a trava não ocupa vaga de ninguém
+  assert.deepEqual(e.nomesFeriado('2026-12-31'), []);
+  // véspera de outro ano não trava
+  e = Escala.criar({ config: Escala.CONFIG_PADRAO, funcionarios: FUNCS, feriados: [], ajustes: [], folgas: [],
+    vesperas: [...VESP, { data: '2027-12-24', nome: 'Véspera de Natal' }], escolhas: [{ funcionario_id: 1, data: '2026-12-24', vai: true }] });
+  assert.equal(e.outraVespera(1, '2027-12-24'), null);
+});
+
+test('vésperas da vez: só o próximo 24 e 31, sem repetir o ano seguinte', () => {
+  const lista = [...VESP, { data: '2027-12-24', nome: 'Véspera de Natal' }, { data: '2027-12-31', nome: 'Véspera de Ano Novo' }];
+  assert.deepEqual(Escala.vesperasDaVez(lista, '2026-12-18').map((v) => v.data), ['2026-12-24', '2026-12-31']);
+  assert.deepEqual(Escala.vesperasDaVez(lista, '2026-12-25').map((v) => v.data), ['2026-12-31']);
+  assert.deepEqual(Escala.vesperasDaVez(lista, '2027-01-01').map((v) => v.data), ['2027-12-24', '2027-12-31']);
+  assert.deepEqual(Escala.vesperasDaVez([], '2026-12-18'), []);
 });
 
 test('véspera e feriado não entram em troca de folga', () => {

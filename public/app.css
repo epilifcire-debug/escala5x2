@@ -66,20 +66,48 @@ svg.i{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stro
 .dot{width:10px;height:10px;border-radius:3px;display:inline-block}
 .dot.A{background:var(--a)}.dot.B{background:var(--b)}
 
-/* semana do funcionário: o elemento marcante */
-.week{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}
-.day{border:1px solid var(--line);border-radius:12px;padding:10px 8px 12px;min-height:116px;display:grid;align-content:start;gap:4px;background:var(--sf)}
-.day .wd{font-size:13px;color:var(--mut)}
-.day .n{font-size:22px;font-weight:600}
-.day .st{font-size:13px;font-weight:600;margin-top:auto}
-.day .hr{font-size:12px;color:var(--mut)}
+/* semana do funcionário: o elemento marcante.
+   Celular primeiro: faixa de 7 dias com o código do quadro (T, D, F✓, ?) e o resumo do dia tocado embaixo.
+   Com espaço (container ≥ 680px) cada dia vira um cartão com o texto inteiro, sem sair do quadro. */
+.semana{container-type:inline-size;display:grid;gap:10px}
+.week{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
+.day{appearance:none;font:inherit;color:inherit;text-align:center;cursor:pointer;-webkit-tap-highlight-color:transparent;
+ border:1px solid var(--line);border-radius:12px;padding:8px 2px 6px;min-height:84px;display:grid;justify-items:center;align-content:start;gap:2px;
+ background-color:var(--sf);overflow:hidden;position:relative;transition:transform .15s ease-out;animation:dia-entra .2s ease-out both;animation-delay:calc(var(--i,0) * 25ms)}
+.day:active{transform:scale(.96)}
+.day .wd{font-size:12px;color:var(--mut);line-height:1.2}
+.day .n{font-size:18px;font-weight:600;line-height:1.25;min-width:28px;border-radius:8px}
+.day .cod{margin-top:auto;font-size:13px;font-weight:600;line-height:20px;min-height:20px;color:var(--ac)}
+.day .st,.day .hn,.day .hr{display:none}
 .day.F{background-color:var(--sf2)}
 .day.F .st{color:var(--mut)}
 .day.T .st{color:var(--ac)}
-.day.H .st{color:var(--warn)}
-.day.today{outline:2px solid var(--ink);outline-offset:-1px}
+.day.H{background-color:var(--warnsoft);border-color:transparent}
+.day.H .st,.day.H .cod{color:var(--warn)}
+.day.today .n{background:var(--ink);color:var(--bg)}
 .day.sun{border-top:4px solid var(--dc)}
-@media(max-width:560px){.day{min-height:96px;padding:8px 6px}.day .n{font-size:18px}.day .hr{display:none}.day .st{font-size:12px}}
+.day[aria-pressed=true]{border-color:var(--ac);box-shadow:inset 0 0 0 1px var(--ac)}
+.day[aria-pressed=true]:not(.F):not(.H){background-color:var(--acsoft)}
+.day-info{margin:0;display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--sf2);font-size:14px;line-height:1.45}
+.day-info .di-d{color:var(--mut);font-size:13px}
+.day-info .di-x{color:var(--mut)}
+.day-info .di-h{color:var(--warn);font-weight:500}
+.day-info a{color:var(--ac)}
+.day-info.troca{animation:info-troca .15s ease-out}
+@keyframes dia-entra{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+@keyframes info-troca{from{opacity:.35}to{opacity:1}}
+@container (min-width:680px){
+ .week{gap:8px}
+ .day{text-align:left;justify-items:stretch;padding:10px 10px 12px;min-height:132px;gap:3px}
+ .day .n{font-size:22px;justify-self:start;padding:0 6px;margin-left:-6px}
+ .day .cod{display:none}
+ .day .st{display:block;margin-top:auto;font-size:13px;font-weight:600;line-height:1.25;overflow-wrap:break-word}
+ .day .hn{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;font-size:12px;line-height:1.3;color:var(--warn);overflow-wrap:anywhere}
+ .day .hr{display:block;font-size:12px;line-height:1.3;color:var(--mut)}
+}
+@media(prefers-reduced-motion:reduce){.day,.day-info.troca{animation:none}.day:active{transform:none}}
+.trava{display:inline-flex;align-items:flex-start;gap:8px;font-size:13px;color:var(--mut);max-width:34ch}
+.trava svg.i{width:16px;height:16px;margin-top:2px}
 
 /* quadro */
 .board{overflow-x:auto;border:1px solid var(--line);border-radius:14px;background:var(--sf)}
@@ -113,7 +141,7 @@ svg.i{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stro
 .choice button[aria-pressed=true].n{background:var(--ink);color:var(--bg)}
 .choice button[aria-pressed=true][data-vesp]{background:var(--ink);color:var(--bg)}
 .choice button[data-vesp] .dot{vertical-align:middle}
-@media(max-width:560px){.hol{grid-template-columns:auto minmax(0,1fr)}.hol .choice,.hol .who{grid-column:1/-1}}
+@media(max-width:560px){.hol{grid-template-columns:auto minmax(0,1fr)}.hol .choice,.hol .who{grid-column:1/-1}.hol>:nth-child(n+3){grid-column:1/-1;justify-self:start}.hol>.trava{max-width:none}}
 
 /* trocas */
 .steps{display:flex;gap:6px;flex-wrap:wrap;font-size:13px;margin-top:8px}

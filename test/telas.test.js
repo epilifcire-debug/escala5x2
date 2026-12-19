@@ -154,3 +154,45 @@ test('sem senha provisória, a tela de nova senha não abre', async () => {
   await ouvintes['w:hashchange']();
   assert.equal(ctx.location.hash.replace('#', ''), 'inicio');
 });
+
+test('Folgas mostra o 24 e o 31 uma vez só e trava a outra véspera de quem já pegou uma', async () => {
+  const ano = Number(hojeIso.slice(0, 4));
+  const est = estado(leilane, []);
+  est.vesperas = [ano, ano + 1].flatMap((a) => [{ data: `${a}-12-24`, nome: 'Véspera de Natal' }, { data: `${a}-12-31`, nome: 'Véspera de Ano Novo' }]);
+  est.escolhas = [{ funcionario_id: 1, data: `${ano}-12-31`, vai: true }];
+  const { ir } = rodar(est);
+  const html = await ir('feriados');
+  const ontem = Escala.iso(Escala.addD(new Date(), -1));
+  const daVez = Escala.vesperasDaVez(est.vesperas, ontem);
+  const conta = (nome) => (html.match(new RegExp(`<b>${nome}</b>`, 'g')) || []).length;
+  assert.equal(conta('Véspera de Natal'), daVez.filter((v) => v.data.endsWith('12-24')).length);
+  assert.equal(conta('Véspera de Ano Novo'), daVez.filter((v) => v.data.endsWith('12-31')).length);
+  assert.ok(conta('Véspera de Natal') <= 1 && conta('Véspera de Ano Novo') <= 1);
+  const e = Escala.criar(est), d24 = `${ano}-12-24`;
+  if (d24 >= hojeIso && e.semFeriado(1, d24) === 'T' && e.semFeriado(1, `${ano}-12-31`) === 'T') {
+    assert.match(html, /Você já está na véspera de <span class="mono">31\/12<\/span>/);
+    assert.doesNotMatch(html, new RegExp(`data-hol="${d24}" data-v="1"`));
+  }
+  assert.doesNotMatch(html, /undefined|NaN/);
+});
+
+test('semana do Início: dias tocáveis com resumo embaixo, sem texto solto', async () => {
+  const { ir, ouvintes, els } = rodar(estado(leilane, []));
+  const html = await ir('inicio');
+  assert.match(html, /class="semana"/);
+  assert.equal((html.match(/class="day /g) || []).length, 14);
+  assert.equal((html.match(/aria-pressed="true"/g) || []).length, 2); // um dia escolhido por semana
+  assert.match(html, /class="day-info"/);
+  assert.match(html, /<wbr>–/);
+  assert.doesNotMatch(html, /undefined|NaN/);
+  // tocar num dia troca o resumo sem recarregar a tela
+  const info = { innerHTML: '', classList: { add() {}, remove() {} }, offsetWidth: 0 };
+  const irmaos = [];
+  const box = { dataset: { fid: '1' }, querySelectorAll: () => irmaos, querySelector: () => info };
+  const amanha = Escala.iso(Escala.addD(new Date(), 1));
+  const botao = { dataset: { dia: amanha, sem: 'x' }, closest(s) { return s === '.semana' ? box : this; }, setAttribute() {} };
+  irmaos.push(botao);
+  await ouvintes.click({ target: botao });
+  assert.match(info.innerHTML, /di-s/);
+  assert.doesNotMatch(info.innerHTML, /undefined|NaN/);
+});
