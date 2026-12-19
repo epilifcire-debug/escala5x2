@@ -276,3 +276,8 @@ animation:painel-entra .9s cubic-bezier(.65,0,.35,1) both}
 .fl-leg{margin:2mm 0 0;font-size:7pt;color:#444}
 .fl-pe{display:flex;justify-content:space-between;margin-top:2.5mm;padding-top:1.5mm;border-top:.2mm solid #9aa3ad;font-size:7pt;color:#444}
 .fl .vz{padding:6mm 0;color:#444}
+/* aviso da mudança de horário (v0.7.5) */
+.aviso{display:flex;gap:10px;align-items:flex-start;margin:0 0 16px;padding:12px 14px;border:1px solid var(--ac);border-radius:12px;background:var(--acsoft);color:var(--ink)}
+.aviso svg.i{color:var(--ac);margin-top:2px}
+.aviso p{margin:0}
+.fl-aviso{margin:0 0 2.5mm;padding:1.6mm 2.5mm;border:.4mm solid #111;font-size:8.5pt;font-weight:500}

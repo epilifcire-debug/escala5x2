@@ -96,3 +96,43 @@ test('fevereiro tem 28 linhas e sem funcionários a folha avisa', () => {
   assert.match(vazio, /Ainda não há funcionários na escala/);
   assert.doesNotMatch(vazio, /undefined|NaN/);
 });
+
+// v0.7.5: mudança de horário com data (a partir de segunda, 21/12/2026)
+const MUD = { desde: '2026-12-21', A: ['10:00', '17:12'], B: ['14:48', '22:00'] };
+function Em() {
+  return E({ config: Object.assign({}, Escala.CONFIG_PADRAO, { folgas_inicio: '2026-12', turma_domingo_par: 'B', periodos_horario: [MUD] }) });
+}
+
+test('mudança de horário: antes de 21/12 vale o antigo, a partir de 21/12 o novo', () => {
+  const e = Em(), f = (id) => e.funcs.find((x) => x.id === id);
+  assert.deepEqual(e.horario(2, '2026-12-19'), ['10:00', '16:00']);   // sábado antes
+  assert.deepEqual(e.horario(3, '2026-12-19'), ['16:00', '22:00']);
+  assert.deepEqual(e.horario(2, '2026-12-22'), ['10:00', '17:12']);   // terça depois
+  assert.deepEqual(e.horario(3, '2026-12-22'), ['14:48', '22:00']);
+  assert.deepEqual(e.horario(3, '2026-12-27'), ['14:00', '20:00']);   // domingo continua 14–20
+  assert.deepEqual(e.horario(3, '2026-12-31'), ['09:00', '18:00']);   // véspera continua 09–18
+  assert.deepEqual(e.horariosEm('2026-12-20').A, ['10:00', '16:00']);
+  assert.deepEqual(e.horariosEm('2026-12-21').B, ['14:48', '22:00']);
+  assert.equal(Folha.celula(e, f(4), new Date(2026, 11, 21)).txt, '14:48–22:00');
+  assert.equal(Folha.celula(e, f(4), new Date(2026, 11, 18)).txt, '16:00–22:00');
+});
+
+test('mudança de horário ignora período com data ou hora inválida', () => {
+  const e = E({ config: Object.assign({}, Escala.CONFIG_PADRAO, { periodos_horario: [{ desde: '2026-13-01', A: ['10:00', '17:00'] }, { desde: '2026-12-21', A: ['18:00', '10:00'], B: ['14:48', '22:00'] }] }) });
+  assert.equal(e.periodos.length, 1);
+  assert.deepEqual(e.horariosEm('2026-12-22').A, ['10:00', '16:00']);
+  assert.deepEqual(e.horariosEm('2026-12-22').B, ['14:48', '22:00']);
+});
+
+test('folha de dezembro com a mudança: aviso no topo, linha do dia 21 e horários antes e depois', () => {
+  const h = folha(Em());
+  assert.match(h, /class="fl-aviso">A partir de segunda, 21\/12, a escala passa a ser 5x2: turma A das <span class="m">10:00<\/span> às <span class="m">17:12<\/span> e turma B das <span class="m">14:48<\/span> às <span class="m">22:00<\/span>/);
+  assert.match(h, /Horário novo a partir de hoje/);
+  assert.match(h, /Turma A <span class="m">10:00–16:00<\/span> até 20\/12, <span class="m">10:00–17:12<\/span> a partir de 21\/12/);
+  assert.match(h, /Turma B <span class="m">16:00–22:00<\/span> até 20\/12, <span class="m">14:48–22:00<\/span> a partir de 21\/12/);
+  assert.match(h, /Domingo e feriado <span class="m">14:00–20:00<\/span><\/span>/);
+  assert.doesNotMatch(h, /undefined|NaN/);
+  const jan = folha(Em(), { ano: 2027, mes: 0 });
+  assert.doesNotMatch(jan, /fl-aviso/);
+  assert.match(jan, /Turma A <span class="m">10:00–17:12<\/span><\/span>/);
+});

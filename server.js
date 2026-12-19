@@ -12,6 +12,7 @@ const Senha = require('./lib/senha');
 const pkg = require('./package.json');
 
 const VERSAO = `v${pkg.version}`;
+const { novosHorarios } = require('./lib/config');
 const PORT = Number(process.env.PORT) || 80;
 const PROD = process.env.NODE_ENV === 'production';
 const JWT_SECRET = process.env.JWT_SECRET || '';
@@ -550,11 +551,9 @@ app.put('/api/config', gestao, async (req, res, next) => {
   try {
     const atual = (await carregar()).config;
     const b = req.body || {};
-    const h = Object.assign({}, Escala.CONFIG_PADRAO.horarios, atual.horarios, b.horarios || {});
-    for (const k of ['A', 'B', 'especial', 'vespera']) {
-      if (!Array.isArray(h[k]) || !Escala.isHora(h[k][0]) || !Escala.isHora(h[k][1]) || h[k][0] >= h[k][1]) return res.status(400).json({ erro: 'Confira os horários.' });
-    }
-    const nova = Object.assign({}, atual, { horarios: h });
+    const r = novosHorarios(atual, b, hojeBR());
+    if (r.erro) return res.status(400).json({ erro: r.erro });
+    const nova = r.config;
     if (b.revezar !== undefined) nova.revezar = b.revezar === true;
     if (b.turma_domingo_par !== undefined) { if (!turmaOk(b.turma_domingo_par)) return res.status(400).json({ erro: 'Turma inválida.' }); nova.turma_domingo_par = b.turma_domingo_par; }
     await q("INSERT INTO config (chave, valor) VALUES ('escala',$1) ON CONFLICT (chave) DO UPDATE SET valor=EXCLUDED.valor", [nova]);

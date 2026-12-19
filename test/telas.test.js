@@ -214,3 +214,32 @@ test('Escala tem o botão Imprimir e ele monta a folha do mês e abre a impress�
   const g = rodar(estado(gestor, []));
   assert.match(await g.ir('escala'), /data-act="imprimir"/);
 });
+
+test('aviso da mudança de horário aparece no Início, no Painel e na Escala, e Equipe agenda a mudança', async () => {
+  const amanha = Escala.iso(Escala.addD(new Date(), 1));
+  const est = estado(leilane, []);
+  est.config.periodos_horario = [{ desde: amanha, A: ['10:00', '17:12'], B: ['14:48', '22:00'] }];
+  const { ir } = rodar(est);
+  const ini = await ir('inicio');
+  assert.match(ini, /class="aviso"/);
+  assert.match(ini, /a escala passa a ser 5x2: turma A das <span class="mono">10:00<\/span> às <span class="mono">17:12<\/span> e turma B das <span class="mono">14:48<\/span> às <span class="mono">22:00<\/span>/);
+  assert.match(await ir('escala'), /class="aviso"/);
+  const est2 = estado(gestor, []);
+  est2.config.periodos_horario = est.config.periodos_horario;
+  const g = rodar(est2);
+  comFormData(g.ctx);
+  assert.match(await g.ir('inicio'), /class="aviso"/);
+  const eq = await g.ir('equipe');
+  assert.match(eq, /Mudança de horário com data/);
+  assert.match(eq, new RegExp(`data-delmud="${amanha}"`));
+  assert.doesNotMatch(eq, /undefined|NaN/);
+  await g.ouvintes.submit({ target: formulario('fMud', { desde: amanha, A_ini: '10:00', A_fim: '17:12', B_ini: '14:48', B_fim: '22:00' }), preventDefault() {} });
+  const c = g.chamadas.find(([m, u]) => m === 'PUT' && u === '/api/config');
+  assert.ok(c);
+  assert.deepEqual(JSON.parse(c[2]), { mudanca: { desde: amanha, A: ['10:00', '17:12'], B: ['14:48', '22:00'] } });
+});
+
+test('sem mudança marcada, nada de aviso', async () => {
+  const { ir } = rodar(estado(leilane, []));
+  assert.doesNotMatch(await ir('inicio'), /class="aviso"/);
+});

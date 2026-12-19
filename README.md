@@ -46,14 +46,24 @@ Papéis: Funcionário, Gestão e Administrador Master. Login com nome de usuári
 - Embaixo: a folga da semana de cada pessoa no mês (com "previsão" quando o revezamento ainda não gravou), os domingos extras de cada um, os horários das turmas, legenda e rodapé com quem imprimiu, data e hora e a versão.
 - CSS de impressão: some menu, botões, avisos e animações; fundo branco; legível em preto e branco (as folgas têm listras finas e texto, não dependem de cor).
 
+## Mudança de horário com data (v0.7.5)
+
+- Em **Equipe**, o painel **Mudança de horário com data** agenda o horário novo das turmas a partir de um dia (hoje ou depois). Dá para trocar o horário da mesma data ou **Cancelar mudança** enquanto ela não começou.
+- Fica gravado na config (`periodos_horario`: lista de `{ desde, A, B }`). Cada período vale a partir de `desde` e troca só as turmas que traz; antes dele vale o horário de base. Assim os dias antigos guardam o horário antigo, na tela e na folha impressa.
+- Aviso no Início, no Painel e na Escala desde que a mudança é marcada até uma semana depois de começar: "A partir de segunda, 21/12, a escala passa a ser 5x2: turma A das 10:00 às 17:12 e turma B das 14:48 às 22:00".
+- A folha impressa do mês da mudança traz o aviso no topo, a linha do dia com "Horário novo a partir de hoje" e, em Horários, até quando valeu o antigo e desde quando vale o novo.
+- O formulário de Horários em Equipe mostra o horário que vale hoje. Se a mudança já começou, salvar ali grava na mudança (os dias antes dela não mudam). A regra está em `lib/config.js`.
+- Domingo e feriado (14:00 às 20:00) e vésperas (09:00 às 18:00) seguem como estão.
+
 ## Estrutura
 
 - `server.js` · servidor Express (API, sessão em cookie httpOnly, páginas 404 e de erro)
 - `lib/escala.js` · regra da escala, usada pelo servidor e pelo navegador
 - `lib/senha.js` · senha provisória e regra da nova senha
 - `lib/folha.js` · folha do mês para imprimir (servida em `/folha.js`)
+- `lib/config.js` · gravação dos horários e da mudança de horário com data
 - `db/schema.sql` · tabelas (inclusive `folgas_mes`), feriados de 2026–2027 (nacionais, Sergipe e Aracaju) e vésperas
-- `test/` · testes da regra da escala, da senha, da folha de impressão e das telas (`npm test`)
+- `test/` · testes da regra da escala, da senha, dos horários, da folha de impressão e das telas (`npm test`)
 - `db/criar-master.sql` e `scripts/criar-master.js` · criar o Administrador Master
 - `public/` · app (HTML, CSS, JS), manifest, ícones, service worker, offline, 404 e erro
 

@@ -330,7 +330,19 @@ function board(start, days, compact) {
   if (!ativos().length) return `<div class="panel"><p class="mut">Ainda não há funcionários cadastrados.${gestao() ? ' Cadastre a equipe em <a href="#equipe">Equipe</a>.' : ''}</p></div>`;
   return `<div class="board"><table style="min-width:${130 + days * 36}px"><thead><tr><th class="nm"></th>${th}</tr></thead><tbody>${rows}${cov}</tbody></table></div>`;
 }
-const H = () => E.cfg.horarios;
+const H = () => E.horariosEm(hoje());   // horários que valem hoje (já com a mudança de horário, se começou)
+/* Aviso da mudança de horário: aparece desde que ela é marcada até uma semana depois de começar. */
+function mudancaAtiva() {
+  const t = iso(hoje());
+  return E.periodos.find((p) => (p.A || p.B) && t <= iso(addD(fromIso(p.desde), 6))) || null;
+}
+function avisoMudanca() {
+  const p = mudancaAtiva(); if (!p) return '';
+  const d = fromIso(p.desde), ja = iso(hoje()) >= p.desde;
+  const quando = `${WDL[d.getDay()]}, ${d.getDate()}/${String(d.getMonth() + 1).padStart(2, '0')}`;
+  const turmas = ['A', 'B'].filter((t) => p[t]).map((t) => `turma ${t} das <span class="mono">${p[t][0]}</span> às <span class="mono">${p[t][1]}</span>`).join(' e ');
+  return `<div class="aviso" role="note">${svg('cal')}<p>${ja ? `Desde ${quando}, a escala é 5x2` : `A partir de ${quando}, a escala passa a ser 5x2`}: ${turmas}.</p></div>`;
+}
 const hTurma = (t) => H()[t].join('–');
 
 function trocaDesc(t) {
@@ -371,7 +383,7 @@ function inicio() {
   const meus = ST.trocas.filter((x) => x.de_id === id && ['colega', 'gestor'].includes(x.etapa));
   const hojeTxt = works(st) ? `você trabalha das <span class="mono">${a}</span> às <span class="mono">${b}</span>.` : st === 'X' ? 'é feriado e a empresa não abre.' : st === 'Hq' ? 'é feriado e ainda tem vaga, se você quiser trabalhar.' : 'é sua folga.';
   return shell('inicio', `<div class="head"><div><h1>Oi, ${esc(first(f.nome))}</h1><p class="mut" style="margin-top:6px">Hoje, ${fmt(t)}: ${hojeTxt}</p></div><a class="btn pri" href="#trocas" style="display:inline-flex;align-items:center;text-decoration:none">Pedir troca</a></div>
-  <section class="stack">
+  ${avisoMudanca()}<section class="stack">
    <div class="panel"><div class="row sp" style="margin-bottom:14px"><h2>Esta semana</h2><span class="chip"><span class="dot ${f.turma}"></span>Turma ${f.turma} · ${hTurma(f.turma)}${colega ? ` · com ${esc(colega)}` : ''}</span></div>${weekCards(id, monday(t))}
    <div class="row sp" style="margin:22px 0 14px"><h2>Próxima semana</h2></div>${weekCards(id, addD(monday(t), 7))}</div>
    <div class="grid2">
@@ -389,7 +401,7 @@ function painel() {
   const prox = [...ST.feriados, ...ST.vesperas].sort((x, y) => (x.data < y.data ? -1 : 1)).filter((h) => h.data >= iso(t)).slice(0, 4);
   let dom = t; while (dom.getDay() !== 0) dom = addD(dom, 1);
   return shell('inicio', `<div class="head"><div><h1>Painel da equipe</h1><p class="mut" style="margin-top:6px">${fmt(t)} · ${quem.length} de ${ativos().length} trabalhando hoje${E.fer.get(iso(t)) ? ' (feriado)' : ''}.</p></div></div>
-  <section class="stack">
+  ${avisoMudanca()}<section class="stack">
    <div class="panel"><div class="row sp" style="margin-bottom:12px"><h2>Esta semana</h2><span class="note">Domingo ${dom.getDate()}/${dom.getMonth() + 1}: turma ${E.turmaDomingo(dom)} trabalha, das ${H().especial.join(' às ')}</span></div>${board(monday(t), 7, true)}</div>
    <div class="grid2">
     <div class="panel"><h3>Esperando sua aprovação</h3>${ap.length ? `<div class="list" style="margin-top:8px">${ap.map(reqRow).join('')}</div>` : '<p class="mut" style="margin-top:6px">Nenhum pedido esperando.</p>'}</div>
@@ -421,7 +433,7 @@ function escala() {
    <div class="row"><div class="segc" role="group" aria-label="Período"><button data-view="semana" aria-pressed="${UI.view === 'semana'}">Semana</button><button data-view="mes" aria-pressed="${UI.view === 'mes'}">Mês</button></div>
    <button class="btn sm" data-nav="-1" aria-label="Anterior">‹</button><button class="btn sm" data-nav="0">Hoje</button><button class="btn sm" data-nav="1" aria-label="Próximo">›</button>
    <button class="btn sm imp" data-act="imprimir" aria-label="Imprimir a escala de ${MESL[mesImpressao().getMonth()]} de ${mesImpressao().getFullYear()}">${svg('print')}<span>Imprimir ${MESL[mesImpressao().getMonth()]}</span></button></div></div>
-  ${board(start, days, UI.view === 'mes')}
+  ${avisoMudanca()}${board(start, days, UI.view === 'mes')}
   <div class="legend"><span><i style="background:var(--sf)"></i><b style="color:var(--ac)">T</b> trabalho</span><span><i style="background:var(--sf)"></i><b style="color:var(--ac)">D</b> domingo extra, ${H().especial.join('–')}</span><span><i class="hatch"></i>folga, <b>×</b> empresa fechada</span><span><i style="background:var(--warnsoft)"></i>feriado: <b>F✓</b> trabalha, <b>?</b> vaga aberta (feriados e vésperas de Natal e Ano Novo)</span><span><span class="dot A"></span> turma A, ${hTurma('A')} <span class="dot B" style="margin-left:8px"></span> turma B, ${hTurma('B')}</span></div>
   <div class="panel" style="margin-top:20px"><h3>Como a escala gira</h3><p class="mut" style="margin-top:6px;max-width:70ch">A turma A trabalha das ${H().A.join(' às ')} e a turma B das ${H().B.join(' às ')}. De segunda a sábado cada pessoa trabalha 5 dias e tem uma folga de segunda a quinta, num dia só dela, para nunca faltarem duas pessoas no mesmo dia; o domingo é a segunda folga. O dia da folga vale para o mês: cada pessoa escolhe o seu em Folgas, e quem não escolher fica com o dia do revezamento, que o sistema marca no último dia do mês anterior. Aos domingos uma turma trabalha das ${H().especial.join(' às ')} como dia extra, fora do 5x2, e a outra folga, alternando toda semana. Quem for trabalhar no feriado também faz das ${H().especial.join(' às ')}. O domingo pode ser trocado com alguém da outra turma. Nas vésperas de Natal e Ano Novo (24/12 e 31/12) quem quiser trabalhar coloca o nome, como nos feriados, e o horário é das ${H().vespera.join(' às ')}.</p></div>`);
 }
@@ -552,6 +564,24 @@ function trocas() {
    <div class="panel"><h2>Seus pedidos</h2>${meus.length ? `<div class="list" style="margin-top:10px">${meus.map(reqRow).join('')}</div>` : '<p class="mut" style="margin-top:6px">Nenhum pedido ainda.</p>'}</div>
   </div>`);
 }
+/* Equipe: mudança de horário das turmas com data marcada (a escala muda a partir do dia escolhido). */
+function painelMudanca() {
+  const t = iso(hoje()), futuras = E.periodos.filter((p) => p.desde >= t), seg = iso(addD(monday(hoje()), 7));
+  const desc = (p) => ['A', 'B', 'especial', 'vespera'].filter((k) => p[k]).map((k) => `${{ A: 'Turma A', B: 'Turma B', especial: 'Domingo e feriado', vespera: '24/12 e 31/12' }[k]} <span class="mono">${p[k].join('–')}</span>`).join(' · ');
+  const lista = futuras.map((p) => `<div class="row sp"><span><b>A partir de ${fmt(p.desde)}</b><br><span class="mut">${desc(p)}</span></span><button class="btn sm ghost" type="button" data-delmud="${p.desde}">Cancelar mudança</button></div>`).join('');
+  const h = H(), ex = futuras[0] || {};
+  const campo = (k, l) => `<div class="row" style="flex-wrap:nowrap"><label style="flex:1">${l} · entrada<input type="time" name="${k}_ini" value="${(ex[k] || h[k])[0]}"></label><label style="flex:1">saída<input type="time" name="${k}_fim" value="${(ex[k] || h[k])[1]}"></label></div>`;
+  return `<form class="panel formg" id="fMud" novalidate><h3>Mudança de horário com data</h3>
+    <p class="mut">A escala troca o horário das turmas a partir do dia escolhido. Os dias antes continuam com o horário antigo, na tela e na folha impressa. Todo mundo vê o aviso no Início até uma semana depois.</p>
+    ${lista ? `<div class="list">${lista}</div>` : ''}
+    <div class="grid2" style="grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr))">
+     <label>A partir de<input type="date" name="desde" min="${t}" value="${ex.desde || seg}"></label>
+     ${campo('A', 'Turma A')}${campo('B', 'Turma B')}
+    </div>
+    <p class="err" id="mudErr" role="alert"></p>
+    <div><button class="btn" type="submit">Salvar mudança</button></div>
+   </form>`;
+}
 function equipe() {
   if (!gestao()) return nao();
   const h = H(), mes = hoje();
@@ -577,6 +607,7 @@ function equipe() {
     <p class="err" id="horErr" role="alert"></p>
     <div><button class="btn" type="submit">Salvar regras</button></div>
    </form>
+   ${painelMudanca()}
    <div class="panel"><h3>Domingos extras em ${MESL[mes.getMonth()]}</h3><p class="mut" style="margin:6px 0 12px">Para lançar como extra na folha. Já conta as trocas aprovadas.</p><div class="list">${ativos().map((e) => `<div class="row sp"><span><span class="dot ${e.turma}"></span> ${esc(e.nome)}</span><b class="mono">${E.extras(e.id, mes.getFullYear(), mes.getMonth())}</b></div>`).join('') || '<p class="mut">Sem funcionários.</p>'}</div></div>
    <div class="panel"><h3>Confere a cobertura</h3><p class="mut" style="margin:6px 0 12px">Próximas duas semanas. Número em vermelho mostra dia com gente de menos.</p>${board(monday(hoje()), 14, true)}</div>
   </div>`);
@@ -684,6 +715,7 @@ document.addEventListener('click', async (ev) => {
     return;
   }
   if (d.tr) { const msg = { aceitar: 'Você aceitou. Agora vai para a gestão aprovar.', recusar: 'Pedido recusado', aprovar: 'Aprovado e lançado na escala', cancelar: 'Pedido cancelado' }[d.tr]; t.disabled = true; acao(() => api('POST', `/api/trocas/${d.id}/${d.tr}`), msg); return; }
+  if (d.delmud) { if (confirm('Cancelar a mudança de horário? A escala segue com o horário de hoje.')) acao(() => api('PUT', '/api/config', { mudanca: { desde: d.delmud, remover: true } }), 'Mudança de horário cancelada'); return; }
   if (d.delhol) { if (confirm('Remover este feriado da escala?')) acao(() => api('DELETE', `/api/feriados/${d.delhol}`), 'Feriado removido'); return; }
   if (d.act === 'addhol') {
     dialogo(`<h2>Adicionar feriado</h2><label>Data<input type="date" name="data" required></label><label>Nome<input name="nome" maxlength="80" required></label><label>Tipo<select name="tipo"><option>nacional</option><option>estadual</option><option>municipal</option><option>ponto facultativo</option></select></label><p class="note">Nacional entra com a empresa fechada. Os outros abrem com uma turma. Depois você pode mudar na lista.</p>`,
@@ -767,6 +799,13 @@ document.addEventListener('submit', async (ev) => {
     const turma_domingo_par = ((semanaAtual % 2) + 2) % 2 === 0 ? escolhida : outra;
     try { await api('PUT', '/api/config', { horarios: h, turma_domingo_par, revezar: fd.get('revezar') === 'on' }); await recarregar(); toast('Regras salvas'); }
     catch (e) { $('#horErr').textContent = e.message; }
+  }
+  if (f.id === 'fMud') {
+    ev.preventDefault();
+    const fd = new FormData(f), m = { desde: fd.get('desde') };
+    for (const k of ['A', 'B']) m[k] = [fd.get(`${k}_ini`), fd.get(`${k}_fim`)];
+    try { await api('PUT', '/api/config', { mudanca: m }); await recarregar(); toast(`Horário novo a partir de ${fmt(m.desde)}`); }
+    catch (e) { $('#mudErr').textContent = e.message; }
   }
   if (f.id === 'fTurmas') {
     ev.preventDefault();
