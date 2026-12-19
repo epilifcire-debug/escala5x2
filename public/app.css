@@ -232,3 +232,47 @@ animation:painel-entra .9s cubic-bezier(.65,0,.35,1) both}
 @media (prefers-reduced-motion:reduce){.auth-painel>*{animation:none}}
 .cal.fd span{background:var(--sf2);color:var(--ac)}
 .cal.fd b{font-size:16px;padding:6px 0 8px}
+/* ---------- impressão da escala (v0.7.4): folha A4 em pé, fundo branco, legível em preto e branco ---------- */
+.btn.imp{display:inline-flex;align-items:center;gap:6px}.btn.imp svg.i{width:18px;height:18px}
+#folha{display:none}
+@page{size:A4 portrait;margin:9mm 10mm}
+@media print{
+ :root{color-scheme:light}
+ html,body{background:#fff!important;color:#111!important}
+ body>*:not(#folha){display:none!important}
+ #folha{display:block!important}
+ *{animation:none!important;transition:none!important;box-shadow:none!important}
+}
+.fl{font:8.5pt/1.25 "IBM Plex Sans",system-ui,sans-serif;color:#111;background:#fff;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.fl .m{font-family:"IBM Plex Mono",ui-monospace,monospace;font-variant-numeric:tabular-nums}
+.fl-top{display:flex;justify-content:space-between;align-items:flex-end;padding-bottom:3mm;border-bottom:.6mm solid #111;margin-bottom:2.5mm}
+.fl-marca{display:flex;align-items:center;gap:2.5mm}.fl-marca img{width:8mm;height:8mm}
+.fl-marca b{display:block;font-size:11pt}.fl-marca span{font-size:7.5pt;color:#555}
+.fl-mes{text-align:right}.fl-mes span{display:block;font-size:7.5pt;color:#555;text-transform:uppercase;letter-spacing:.08em}
+.fl-mes b{font-size:17pt;font-weight:600;line-height:1.1}
+.fl-tab{width:100%;border-collapse:collapse;table-layout:fixed}
+.fl-tab col.cd{width:15mm}.fl-tab col.co{width:62mm}
+.fl-tab th,.fl-tab td{border:.2mm solid #9aa3ad;padding:.6mm 1.2mm;height:6.1mm;vertical-align:middle;overflow:hidden}
+.fl-tab thead th{background:#e6e9ee;font-weight:600;text-align:center;height:auto;padding:1mm}
+.fl-tab thead th.d,.fl-tab thead th.ob{text-align:left}
+.fl-tab th.p .nm{display:block;font-size:8.5pt;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fl-tab th.p .tu{display:block;font-size:6.5pt;font-weight:400;color:#444}
+.fl-tab tbody th.d{text-align:left;font-weight:500;white-space:nowrap}
+.fl-tab td{text-align:center;font-family:"IBM Plex Mono",ui-monospace,monospace;font-size:8pt;white-space:nowrap}
+.fl-tab td.t{font-weight:600}
+.fl-tab td.f{color:#555;font-style:italic;font-family:"IBM Plex Sans",system-ui,sans-serif;background:repeating-linear-gradient(135deg,#d9dde3 0 .25mm,#fff .25mm 1.6mm)}
+.fl-tab td.x{color:#444;font-family:"IBM Plex Sans",system-ui,sans-serif;background:#d4d8de}
+.fl-tab td.q{font-family:"IBM Plex Sans",system-ui,sans-serif;border-style:dashed}
+.fl-tab td.ob{text-align:left;font-family:"IBM Plex Sans",system-ui,sans-serif;font-size:7.3pt;white-space:normal;line-height:1.15}
+.fl-tab tr.seg>*{border-top:2px solid #333}
+.fl-tab tr.dom>th,.fl-tab tr.dom>td.ob{background:#eef0f3}
+.fl-tab tr.dom th.d{font-weight:700}
+.fl-tab tr.esp th.d::after{content:" ★"}
+.fl-tab tbody tr{break-inside:avoid}
+.fl-res{display:grid;grid-template-columns:1fr 1fr;gap:1.5mm 6mm;margin-top:3mm}
+.fl-res .hr{grid-column:1/-1}
+.fl-res h3{font-size:7.5pt;text-transform:uppercase;letter-spacing:.06em;color:#444;margin:0 0 .6mm;font-weight:600}
+.fl-res p{display:flex;flex-wrap:wrap;gap:.5mm 4mm;margin:0}
+.fl-leg{margin:2mm 0 0;font-size:7pt;color:#444}
+.fl-pe{display:flex;justify-content:space-between;margin-top:2.5mm;padding-top:1.5mm;border-top:.2mm solid #9aa3ad;font-size:7pt;color:#444}
+.fl .vz{padding:6mm 0;color:#444}

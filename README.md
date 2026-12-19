@@ -38,13 +38,22 @@ Papéis: Funcionário, Gestão e Administrador Master. Login com nome de usuári
 - **Uma véspera por pessoa:** com o nome no 24, o 31 fica travado (e o contrário), com aviso e cadeado na tela. O servidor confere de novo em `POST /api/escolhas` (409) e trava por pessoa, para dois toques juntos não passarem.
 - Horário das vésperas: **09:00 às 18:00** (padrão; a gestão ainda pode mudar em Equipe).
 
+## Imprimir a escala (v0.7.4)
+
+- Em **Escala** tem o botão **Imprimir** (para todos os papéis). Ele imprime o mês aberto na visão Mês; na visão Semana, o mês em que cai a quinta-feira da semana. O nome do mês aparece no botão.
+- O app monta a folha (`lib/folha.js`) e abre a impressão do navegador, onde dá para imprimir ou salvar em PDF.
+- Folha A4 em pé, uma página: logo e mês no topo, uma linha por dia com o horário de quem trabalha, `folga`, `vaga` (feriado ou véspera com vaga aberta) ou `fechado`. A última coluna mostra a turma do domingo, os feriados e as vésperas com os nomes da lista e o horário (★ no dia). Linha grossa no começo de cada semana, domingos em cinza.
+- Embaixo: a folga da semana de cada pessoa no mês (com "previsão" quando o revezamento ainda não gravou), os domingos extras de cada um, os horários das turmas, legenda e rodapé com quem imprimiu, data e hora e a versão.
+- CSS de impressão: some menu, botões, avisos e animações; fundo branco; legível em preto e branco (as folgas têm listras finas e texto, não dependem de cor).
+
 ## Estrutura
 
 - `server.js` · servidor Express (API, sessão em cookie httpOnly, páginas 404 e de erro)
 - `lib/escala.js` · regra da escala, usada pelo servidor e pelo navegador
 - `lib/senha.js` · senha provisória e regra da nova senha
+- `lib/folha.js` · folha do mês para imprimir (servida em `/folha.js`)
 - `db/schema.sql` · tabelas (inclusive `folgas_mes`), feriados de 2026–2027 (nacionais, Sergipe e Aracaju) e vésperas
-- `test/` · testes da regra da escala, da senha e das telas (`npm test`)
+- `test/` · testes da regra da escala, da senha, da folha de impressão e das telas (`npm test`)
 - `db/criar-master.sql` e `scripts/criar-master.js` · criar o Administrador Master
 - `public/` · app (HTML, CSS, JS), manifest, ícones, service worker, offline, 404 e erro
 

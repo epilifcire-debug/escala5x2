@@ -19,7 +19,8 @@ const ic = {
   team: '<circle cx="9" cy="8" r="3"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6M16 11a3 3 0 1 0 0-6M21 20c0-2.6-1.6-4.8-4-5.6"/>',
   key: '<circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M17 6l3 3"/>',
   lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
-  user: '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-8 8-8s8 3.6 8 8"/>'
+  user: '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-8 8-8s8 3.6 8 8"/>',
+  print: '<path d="M7 9V3h10v6M7 17H4v-7a1 1 0 0 1 1-1h14a1 1 0 0 1 1 1v7h-3"/><rect x="7" y="14" width="10" height="7" rx="1"/>'
 };
 const svg = (k) => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${ic[k]}</svg>`;
 const logo = `<img class="logo tl" src="/icons/simbolo-claro.webp" width="34" height="34" alt=""><img class="logo td" src="/icons/simbolo-escuro.webp" width="34" height="34" alt="">`;
@@ -397,13 +398,29 @@ function painel() {
    </div>
   </section>`);
 }
+/* Mês que a folha imprime: o mês aberto na visão Mês; na visão Semana, o mês da quinta-feira da semana (onde cai a maior parte dela). */
+function mesImpressao() {
+  const a = UI.anchor;
+  if (UI.view === 'semana') { const q = addD(monday(a), 3); return new Date(q.getFullYear(), q.getMonth(), 1); }
+  return new Date(a.getFullYear(), a.getMonth(), 1);
+}
+/* Monta a folha do mês no #folha (só aparece na impressão) e abre a impressão do navegador. */
+async function imprimir() {
+  const m = mesImpressao(), box = $('#folha');
+  box.innerHTML = Folha.montar(E, { ano: m.getFullYear(), mes: m.getMonth(), agora: new Date(), versao: VER, quem: ST.me.nome, logo: '/icons/simbolo-claro.webp' });
+  const imgs = [...box.querySelectorAll('img')];
+  await Promise.all(imgs.map((i) => (i.decode ? i.decode().catch(() => {}) : null)));
+  if (document.fonts && document.fonts.ready) await document.fonts.ready.catch(() => {});
+  window.print();
+}
 function escala() {
   const a = UI.anchor; let start, days, title;
   if (UI.view === 'semana') { start = monday(a); days = 7; const e = addD(start, 6); title = `${start.getDate()} ${MES[start.getMonth()]} a ${e.getDate()} ${MES[e.getMonth()]}`; }
   else { start = new Date(a.getFullYear(), a.getMonth(), 1); days = new Date(a.getFullYear(), a.getMonth() + 1, 0).getDate(); title = `${MESL[a.getMonth()]} de ${a.getFullYear()}`; }
   return shell('escala', `<div class="head"><div><h1>Escala</h1><p class="mut mono" style="margin-top:6px">${title}</p></div>
    <div class="row"><div class="segc" role="group" aria-label="Período"><button data-view="semana" aria-pressed="${UI.view === 'semana'}">Semana</button><button data-view="mes" aria-pressed="${UI.view === 'mes'}">Mês</button></div>
-   <button class="btn sm" data-nav="-1" aria-label="Anterior">‹</button><button class="btn sm" data-nav="0">Hoje</button><button class="btn sm" data-nav="1" aria-label="Próximo">›</button></div></div>
+   <button class="btn sm" data-nav="-1" aria-label="Anterior">‹</button><button class="btn sm" data-nav="0">Hoje</button><button class="btn sm" data-nav="1" aria-label="Próximo">›</button>
+   <button class="btn sm imp" data-act="imprimir" aria-label="Imprimir a escala de ${MESL[mesImpressao().getMonth()]} de ${mesImpressao().getFullYear()}">${svg('print')}<span>Imprimir ${MESL[mesImpressao().getMonth()]}</span></button></div></div>
   ${board(start, days, UI.view === 'mes')}
   <div class="legend"><span><i style="background:var(--sf)"></i><b style="color:var(--ac)">T</b> trabalho</span><span><i style="background:var(--sf)"></i><b style="color:var(--ac)">D</b> domingo extra, ${H().especial.join('–')}</span><span><i class="hatch"></i>folga, <b>×</b> empresa fechada</span><span><i style="background:var(--warnsoft)"></i>feriado: <b>F✓</b> trabalha, <b>?</b> vaga aberta (feriados e vésperas de Natal e Ano Novo)</span><span><span class="dot A"></span> turma A, ${hTurma('A')} <span class="dot B" style="margin-left:8px"></span> turma B, ${hTurma('B')}</span></div>
   <div class="panel" style="margin-top:20px"><h3>Como a escala gira</h3><p class="mut" style="margin-top:6px;max-width:70ch">A turma A trabalha das ${H().A.join(' às ')} e a turma B das ${H().B.join(' às ')}. De segunda a sábado cada pessoa trabalha 5 dias e tem uma folga de segunda a quinta, num dia só dela, para nunca faltarem duas pessoas no mesmo dia; o domingo é a segunda folga. O dia da folga vale para o mês: cada pessoa escolhe o seu em Folgas, e quem não escolher fica com o dia do revezamento, que o sistema marca no último dia do mês anterior. Aos domingos uma turma trabalha das ${H().especial.join(' às ')} como dia extra, fora do 5x2, e a outra folga, alternando toda semana. Quem for trabalhar no feriado também faz das ${H().especial.join(' às ')}. O domingo pode ser trocado com alguém da outra turma. Nas vésperas de Natal e Ano Novo (24/12 e 31/12) quem quiser trabalhar coloca o nome, como nos feriados, e o horário é das ${H().vespera.join(' às ')}.</p></div>`);
@@ -652,6 +669,7 @@ document.addEventListener('click', async (ev) => {
     if (info) { info.innerHTML = diaInfo(Number(box.dataset.fid), diaDados(Number(box.dataset.fid), fromIso(d.dia))); info.classList.remove('troca'); void info.offsetWidth; info.classList.add('troca'); }
     return;
   }
+  if (d.act === 'imprimir') { imprimir().catch(() => toast('Não deu para abrir a impressão. Tente de novo.')); return; }
   if (d.view) { UI.view = d.view; render(); return; }
   if (d.nav !== undefined) { const n = Number(d.nav); UI.anchor = n === 0 ? monday(hoje()) : UI.view === 'semana' ? addD(UI.anchor, 7 * n) : new Date(UI.anchor.getFullYear(), UI.anchor.getMonth() + n, 1); render(); return; }
   if (d.hol) { acao(() => api('POST', '/api/escolhas', { data: d.hol, vai: d.v === '1' }), d.v === '1' ? 'Seu nome está na lista' : 'Seu nome saiu da lista'); return; }

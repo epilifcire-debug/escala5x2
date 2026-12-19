@@ -6,6 +6,7 @@ const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
 const Escala = require('../lib/escala');
+const Folha = require('../lib/folha');
 
 const hojeIso = Escala.iso(new Date());
 const mesAtual = hojeIso.slice(0, 7), mesProx = Escala.mesMais(mesAtual, 1);
@@ -32,7 +33,7 @@ function rodar(est) {
   const ouvintes = {};
   const chamadas = [];
   const ctx = {
-    Escala, console, setTimeout: (f) => 0, clearTimeout() {}, setInterval() {}, requestAnimationFrame() {}, cancelAnimationFrame() {}, performance: { now: () => 0 },
+    Escala, Folha, console, print() { chamadas.push(['PRINT']); }, setTimeout: (f) => 0, clearTimeout() {}, setInterval() {}, requestAnimationFrame() {}, cancelAnimationFrame() {}, performance: { now: () => 0 },
     location: { hash: '#inicio' }, navigator: {}, localStorage: { getItem() {}, setItem() {} },
     matchMedia: () => ({ matches: true }), scrollTo() {}, confirm: () => true,
     VERSAO: 'v0.7.0',
@@ -195,4 +196,21 @@ test('semana do Início: dias tocáveis com resumo embaixo, sem texto solto', as
   await ouvintes.click({ target: botao });
   assert.match(info.innerHTML, /di-s/);
   assert.doesNotMatch(info.innerHTML, /undefined|NaN/);
+});
+
+test('Escala tem o botão Imprimir e ele monta a folha do mês e abre a impressão', async () => {
+  const { ir, ouvintes, chamadas, els } = rodar(estado(leilane, []));
+  const html = await ir('escala');
+  assert.match(html, /data-act="imprimir"/);
+  assert.match(html, /Imprimir (janeiro|fevereiro|março|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro)/);
+  await ouvintes.click({ target: { dataset: { act: 'imprimir' }, closest() { return this; } } });
+  await new Promise((r) => setImmediate(r));
+  assert.ok(chamadas.some(([m]) => m === 'PRINT'));
+  const f = els['#folha'].innerHTML;
+  assert.match(f, /class="fl"/);
+  assert.match(f, /Impresso por Leilane/);
+  assert.match(f, /v0\.7\.0/);
+  assert.doesNotMatch(f, /undefined|NaN/);
+  const g = rodar(estado(gestor, []));
+  assert.match(await g.ir('escala'), /data-act="imprimir"/);
 });

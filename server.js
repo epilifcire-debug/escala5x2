@@ -88,6 +88,7 @@ app.get('/sw.js', (req, res) => {
   res.send(fs.readFileSync(path.join(PUB, 'sw.js'), 'utf8').replaceAll('{{VERSAO}}', VERSAO));
 });
 app.get('/escala.js', (req, res) => res.type('application/javascript').set('Cache-Control', 'no-cache').sendFile(path.join(__dirname, 'lib', 'escala.js')));
+app.get('/folha.js', (req, res) => res.type('application/javascript').set('Cache-Control', 'no-cache').sendFile(path.join(__dirname, 'lib', 'folha.js')));
 app.use(express.static(PUB, { index: false, setHeaders: (res) => res.set('Cache-Control', 'no-cache') }));
 
 /* ---------- parâmetros de rota ---------- */
