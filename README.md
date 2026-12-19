@@ -62,6 +62,14 @@ Papéis: Funcionário, Gestão e Administrador Master. Login com nome de usuári
 - Hoje fica com o número num quadrinho azul; feriado e véspera com uma faixa amarela em cima; domingo com fundo cinza claro.
 - Na visão Semana da Escala, cada dia de trabalho mostra o horário embaixo do código. A legenda, o texto "Como a escala gira", o Início e as turmas em Equipe mostram o horário do período que está na tela (com antes e depois quando muda no meio).
 
+## Revisão no padrão EFCSYS (v0.8.0)
+
+- Telas revisadas com o efcsys-skills (efcsys-standard, design-direction, ui-ux). Perfil visual do projeto em `ux-profile.md`.
+- Equipe: uma linha por pessoa com Turma A / Turma B / Fora, horários em linhas "entrada às saída", mudança com data no mesmo formato, domingos extras em blocos e cobertura em largura total.
+- Folgas: cada dia em linha com quem está nele e a ação ao lado; gestão muda o dia numa grade compacta.
+- Feriados, vésperas e usuários com texto em frase, sem metadados separados por "·" nem pills.
+- Conta: nome, papel, Sair e a assinatura com a versão. Login com o mesmo layout; a transição em onda para o painel não mudou.
+
 ## Estrutura
 
 - `server.js` · servidor Express (API, sessão em cookie httpOnly, páginas 404 e de erro)
