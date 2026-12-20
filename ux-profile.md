@@ -62,3 +62,8 @@ Ler antes de qualquer mudança de layout, cor, tipografia ou texto de interface.
 - Férias no quadro: célula `Fé` com fundo `--acsoft` (não usa as listras, que são da folga). Cobertura: `T` com a letra da turma em cima.
 - Folha de ponto no mesmo estilo da folha do mês (A4 em pé, Plex Sans e Plex Mono, listras finas na folga), uma página por pessoa.
 - Botão "Folha de ponto" ao lado de Imprimir, com a mesma largura fixa; no celular os dois dividem a linha.
+
+## Ponto digital (v0.10.0, 20/12/2026)
+- Rota Ponto: funcionário vê um cartão de bater ponto (relógio grande em mono, quatro botões em grade 4×1 no computador e 2×2 no celular, o próximo em azul de destaque, os feitos em verde suave) e ao lado o dia e os últimos dias. Gestão vê a tabela da equipe com rolagem lateral no celular.
+- Contagem do intervalo em painel azul suave (passou do tempo: amarelo de aviso), com barra fina.
+- Barra de baixo do celular com 6 itens (texto 11px).

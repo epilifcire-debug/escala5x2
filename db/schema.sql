@@ -115,6 +115,41 @@ ALTER TABLE ferias ADD COLUMN IF NOT EXISTS intermediario_id INT REFERENCES func
 ALTER TABLE ferias ADD COLUMN IF NOT EXISTS inter_ini TEXT;
 ALTER TABLE ferias ADD COLUMN IF NOT EXISTS inter_fim TEXT;
 
+-- Ponto digital (v0.10.0): controle interno, sem REP-P. Só acrescenta tabelas, nada do que existe muda.
+-- Uma linha por batida: tipo 0 entrada, 1 saída para o intervalo, 2 volta do intervalo, 3 saída.
+-- hora: a que vale (HH:MM de Brasília). hora_original: a que o app registrou, guardada no primeiro ajuste da gestão.
+-- registrado_em: instante do servidor na batida pelo app (vazio quando a gestão lançou uma batida que não existia).
+CREATE TABLE IF NOT EXISTS ponto_batidas (
+  id SERIAL PRIMARY KEY,
+  funcionario_id INT NOT NULL REFERENCES funcionarios(id) ON DELETE CASCADE,
+  data DATE NOT NULL,
+  tipo SMALLINT NOT NULL CHECK (tipo BETWEEN 0 AND 3),
+  hora TEXT NOT NULL CHECK (hora ~ '^([01][0-9]|2[0-3]):[0-5][0-9]$'),
+  origem TEXT NOT NULL DEFAULT 'app' CHECK (origem IN ('app','gestao')),
+  registrado_em TIMESTAMPTZ,
+  lat DOUBLE PRECISION,
+  lng DOUBLE PRECISION,
+  precisao INT,
+  ajustado BOOLEAN NOT NULL DEFAULT FALSE,
+  hora_original TEXT,
+  UNIQUE (funcionario_id, data, tipo)
+);
+CREATE INDEX IF NOT EXISTS ponto_batidas_data_idx ON ponto_batidas (data);
+-- Cada ajuste da gestão fica registrado (auditoria): de que hora para qual, por quê, quem e quando.
+CREATE TABLE IF NOT EXISTS ponto_ajustes (
+  id SERIAL PRIMARY KEY,
+  funcionario_id INT NOT NULL REFERENCES funcionarios(id) ON DELETE CASCADE,
+  data DATE NOT NULL,
+  tipo SMALLINT NOT NULL CHECK (tipo BETWEEN 0 AND 3),
+  de TEXT,
+  para TEXT NOT NULL,
+  justificativa TEXT NOT NULL CHECK (length(trim(justificativa)) >= 5),
+  feito_por INT REFERENCES usuarios(id) ON DELETE SET NULL,
+  feito_por_nome TEXT,
+  feito_em TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS ponto_ajustes_data_idx ON ponto_ajustes (data, funcionario_id);
+
 CREATE TABLE IF NOT EXISTS trocas (
   id SERIAL PRIMARY KEY,
   tipo TEXT NOT NULL CHECK (tipo IN ('folga','domingo','horario')),

@@ -7,6 +7,7 @@ const path = require('path');
 const vm = require('vm');
 const Escala = require('../lib/escala');
 const Folha = require('../lib/folha');
+const Ponto = require('../lib/ponto');
 
 const hojeIso = Escala.iso(new Date());
 const mesAtual = hojeIso.slice(0, 7), mesProx = Escala.mesMais(mesAtual, 1);
@@ -33,16 +34,17 @@ function rodar(est) {
   const ouvintes = {};
   const chamadas = [];
   const ctx = {
-    Escala, Folha, console, print() { chamadas.push(['PRINT']); }, setTimeout: (f) => 0, clearTimeout() {}, setInterval() {}, requestAnimationFrame() {}, cancelAnimationFrame() {}, performance: { now: () => 0 },
+    Escala, Folha, Ponto, console, print() { chamadas.push(['PRINT']); }, setTimeout: (f) => 0, clearTimeout() {}, setInterval() {}, requestAnimationFrame() {}, cancelAnimationFrame() {}, performance: { now: () => 0 },
     location: { hash: '#inicio' }, navigator: {}, localStorage: { getItem() {}, setItem() {} },
     matchMedia: () => ({ matches: true }), scrollTo() {}, confirm: () => true,
     VERSAO: 'v0.7.0',
     fetch: async (url, opt = {}) => {
       chamadas.push([opt.method, url, opt.body]);
       if (est.trocar && url !== '/api/me/senha' && url !== '/api/login' && url !== '/api/logout') return { ok: false, status: 403, json: async () => ({ erro: 'Crie sua nova senha para continuar.', trocar_senha: true }) };
+      if (String(url).startsWith('/api/ponto?')) return { ok: true, status: 200, json: async () => est.ponto || { agora: { ms: Date.now(), data: Ponto.dataBR(Date.now()), hora: Ponto.horaBR(Date.now()) }, batidas: [], ajustes: [] } };
       return { ok: true, status: 200, json: async () => (url === '/api/estado' ? est : url === '/api/usuarios' ? (est.usuarios || []) : url === '/api/login' ? { ok: true, trocar_senha: !!est.trocar } : { ok: true }) };
     },
-    document: { querySelector: (s) => el(s), querySelectorAll: () => [], addEventListener: (t, f) => { ouvintes[t] = f; }, documentElement: { dataset: {} }, body: { appendChild() {} } },
+    document: { getElementById: () => null, querySelector: (s) => el(s), querySelectorAll: () => [], addEventListener: (t, f) => { ouvintes[t] = f; }, documentElement: { dataset: {} }, body: { appendChild() {} } },
     addEventListener: (t, f) => { ouvintes['w:' + t] = f; }
   };
   ctx.window = ctx; ctx.self = ctx;
@@ -292,4 +294,55 @@ test('v0.9.0: Escala tem Folha de ponto, Equipe tem o painel de férias e o quad
   // Funcionário também imprime a folha de ponto dele.
   const l = rodar(estado(leilane, []));
   assert.match(await l.ir('escala'), /data-act="ponto"/);
+});
+
+test('v0.10.0: Ponto do funcionário: relógio, quatro batidas em ordem, contagem do intervalo e histórico', async () => {
+  const est = estado(leilane, []);
+  const e = Escala.criar(est), hojeP = Ponto.dataBR(Date.now());
+  const f = FUNCS.find((x) => Escala.works(e.status(x.id, hojeP)));
+  if (!f) return; // dia sem ninguém trabalhando (ex.: feriado fechado): nada para conferir
+  est.me = { id: 20, nome: f.nome, login: 'x', papel: 'funcionario', funcionario_id: f.id };
+  const saiu = Date.now() - 10 * 60e3;
+  est.ponto = { agora: { ms: Date.now(), data: hojeP, hora: Ponto.horaBR(Date.now()) }, ajustes: [],
+    batidas: [{ id: 1, funcionario_id: f.id, data: hojeP, tipo: 0, hora: '10:00', origem: 'app', lat: -10.9, lng: -37.07, precisao: 20, ajustado: false },
+      { id: 2, funcionario_id: f.id, data: hojeP, tipo: 1, hora: Ponto.horaBR(saiu), origem: 'app', registrado_em: new Date(saiu).toISOString(), lat: null, lng: null, ajustado: false }] };
+  const { ir, ouvintes, chamadas } = rodar(est);
+  const html = await ir('ponto');
+  assert.match(html, /<h1>Ponto<\/h1>/);
+  assert.match(html, /id="relogio"/);
+  assert.match(html, /Hora de Aracaju \(servidor\)/);
+  assert.match(html, /data-bater="2" (?!disabled)/);              // volta do intervalo é a próxima
+  assert.match(html, /data-bater="3" disabled/);
+  assert.match(html, /id="descanso"/);
+  assert.match(html, /Intervalo: faltam/);
+  assert.match(html, /(49|50):\d\d/);
+  assert.match(html, /Últimos dias/);
+  assert.match(html, /href="#ponto" aria-current="page"/);
+  assert.doesNotMatch(html, /undefined|NaN/);
+  await ouvintes.click({ target: { dataset: { bater: '2' }, disabled: false, closest() { return this; } } });
+  for (let i = 0; i < 5; i++) await new Promise((r) => setImmediate(r));
+  const post = chamadas.find(([m, u]) => m === 'POST' && u === '/api/ponto/bater');
+  assert.ok(post);
+  assert.equal(JSON.parse(post[2]).tipo, 2);
+});
+
+test('v0.10.0: Ponto da equipe para a gestão: situação, ajustes registrados e Ajustar; Início do funcionário com o atalho', async () => {
+  const est = estado(gestor, []), hojeP = Ponto.dataBR(Date.now());
+  est.ponto = { agora: { ms: Date.now(), data: hojeP, hora: '15:00' },
+    batidas: [{ id: 5, funcionario_id: 2, data: hojeP, tipo: 0, hora: '10:00', origem: 'app', lat: -10.9, lng: -37.07, precisao: 15, ajustado: true, hora_original: '10:09' }],
+    ajustes: [{ id: 1, funcionario_id: 2, data: hojeP, tipo: 0, de: '10:09', para: '10:00', justificativa: 'esqueceu de <bater>', feito_por_nome: 'Eric Filipe', feito_em: new Date().toISOString() }] };
+  const { ir } = rodar(est);
+  const html = await ir('ponto');
+  assert.match(html, /Ponto da equipe/);
+  assert.match(html, /<span class="mono">10:00\*<\/span>/);
+  assert.match(html, /google\.com\/maps\?q=-10\.9,-37\.07/);
+  assert.match(html, /data-ajustar="2"/);
+  assert.match(html, /esqueceu de &lt;bater&gt;/);
+  assert.match(html, /Feito por Eric/);
+  assert.match(html, /data-pdia="-1"/);
+  assert.match(html, /data-act="ponto"/);
+  assert.match(html, /class="tabbar t6"/);
+  assert.doesNotMatch(html, /undefined|NaN/);
+  const eq = rodar(estado(gestor, []));
+  assert.match(await eq.ir('equipe'), /name="ponto_intervalo"[^>]*value="60"/);
 });

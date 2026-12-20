@@ -2,6 +2,7 @@
 (() => {
 'use strict';
 const { iso, fromIso, addD, monday, works, WD, WDL, MES, MESL } = Escala;
+/* global Ponto */
 const VER = window.VERSAO || '';
 const SIG = `<a href="https://www.efcsys.com" target="_blank" rel="noopener">by: efcsys</a>`;
 const $ = (s, r = document) => r.querySelector(s);
@@ -20,6 +21,8 @@ const ic = {
   key: '<circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M17 6l3 3"/>',
   lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
   user: '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-8 8-8s8 3.6 8 8"/>',
+  pin: '<path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/>',
+  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
   print: '<path d="M7 9V3h10v6M7 17H4v-7a1 1 0 0 1 1-1h14a1 1 0 0 1 1 1v7h-3"/><rect x="7" y="14" width="10" height="7" rx="1"/>'
 };
 const svg = (k) => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${ic[k]}</svg>`;
@@ -132,9 +135,9 @@ function go(r) { if (location.hash !== `#${r}`) location.hash = r; else render()
 
 /* ---------- casca ---------- */
 const NAV = {
-  funcionario: [['inicio', 'Início', 'home'], ['escala', 'Escala', 'cal'], ['feriados', 'Folgas', 'star'], ['trocas', 'Trocas', 'swap'], ['conta', 'Conta', 'user']],
-  gestor: [['inicio', 'Painel', 'home'], ['escala', 'Escala', 'cal'], ['feriados', 'Folgas', 'star'], ['trocas', 'Aprovações', 'swap'], ['equipe', 'Equipe', 'team'], ['conta', 'Conta', 'user']],
-  master: [['inicio', 'Painel', 'home'], ['escala', 'Escala', 'cal'], ['feriados', 'Folgas', 'star'], ['trocas', 'Aprovações', 'swap'], ['equipe', 'Equipe', 'team'], ['usuarios', 'Usuários', 'key'], ['conta', 'Conta', 'user']]
+  funcionario: [['inicio', 'Início', 'home'], ['ponto', 'Ponto', 'clock'], ['escala', 'Escala', 'cal'], ['feriados', 'Folgas', 'star'], ['trocas', 'Trocas', 'swap'], ['conta', 'Conta', 'user']],
+  gestor: [['inicio', 'Painel', 'home'], ['ponto', 'Ponto', 'clock'], ['escala', 'Escala', 'cal'], ['feriados', 'Folgas', 'star'], ['trocas', 'Aprovações', 'swap'], ['equipe', 'Equipe', 'team'], ['conta', 'Conta', 'user']],
+  master: [['inicio', 'Painel', 'home'], ['ponto', 'Ponto', 'clock'], ['escala', 'Escala', 'cal'], ['feriados', 'Folgas', 'star'], ['trocas', 'Aprovações', 'swap'], ['equipe', 'Equipe', 'team'], ['usuarios', 'Usuários', 'key'], ['conta', 'Conta', 'user']]
 };
 const PAPEL = { master: 'Administrador Master', gestor: 'Gestão', funcionario: 'Funcionário' };
 
@@ -149,13 +152,14 @@ function shell(route, body) {
   const link = ([r, l, k]) => `<a href="#${r}" ${r === route ? 'aria-current="page"' : ''}>${svg(k)}<span>${l}</span>${r === badgeOn && p ? `<span class="badge">${p}</span>` : ''}</a>`;
   const f = meFid() && func(meFid());
   const sub = f ? `Funcionário · turma ${f.turma}` : PAPEL[papel()];
-  const tab = items.filter(([r]) => r !== 'usuarios' || items.length <= 5).slice(0, 5);
+  // Barra de baixo no celular: até 6 itens (com o Ponto). Usuários fica só no menu do computador.
+  const tab = items.filter(([r]) => r !== 'usuarios').slice(0, 6);
   return `<div class="shell">
   <aside class="side"><div class="brand">${logo}<div><strong>Escala 5x2</strong><div class="note">quadro da equipe</div></div></div>
   <nav class="nav" aria-label="Menu">${items.map(link).join('')}</nav>
   <div class="me"><b>${esc(ST.me.nome)}</b><div class="mut">${esc(sub)}</div><div class="row sp" style="margin-top:4px"><button class="btn ghost sm" style="padding:0" data-act="sair">Sair</button>${btnTema()}</div><div class="sig">${SIG} <span class="mono">${VER}</span></div></div></aside>
   <main><div class="mtop"><div class="row">${logo}<strong>Escala 5x2</strong></div><div class="row" style="gap:8px;flex-wrap:nowrap"><div class="sig" style="margin:0">${SIG} <span class="mono">${VER}</span></div>${btnTema()}</div></div>${body}</main>
-  <nav class="tabbar" aria-label="Menu">${tab.map(link).join('')}</nav></div>`;
+  <nav class="tabbar${tab.length > 5 ? ' t6' : ''}" aria-label="Menu">${tab.map(link).join('')}</nav></div>`;
 }
 
 /* ---------- login ---------- */
@@ -404,7 +408,7 @@ function inicio() {
   const fMinha = E.ferias.find((r) => r.funcionario_id === String(id) && r.fim >= iso(t));
   const hojeTxt = st === 'V' ? `você está de férias até ${fmt(fMinha.fim)}.` : works(st) ? `você trabalha das <span class="mono">${a}</span> às <span class="mono">${b}</span>.` : st === 'X' ? 'é feriado e a empresa não abre.' : st === 'Hq' ? 'é feriado e ainda tem vaga, se você quiser trabalhar.' : 'é sua folga.';
   return shell('inicio', `<div class="head"><div><h1>Oi, ${esc(first(f.nome))}</h1><p class="mut" style="margin-top:6px">Hoje, ${fmt(t)}: ${hojeTxt}</p></div><a class="btn pri" href="#trocas" style="display:inline-flex;align-items:center;text-decoration:none">Pedir troca</a></div>
-  ${avisoMudanca()}${fMinha && st !== 'V' ? `<div class="aviso" role="note">${svg('cal')}<p>Suas férias vão de ${fmt(fMinha.inicio)} a ${fmt(fMinha.fim)}. Nesses dias você sai da escala.</p></div>` : ''}<section class="stack">
+  ${pontoHoje(id)}${avisoMudanca()}${fMinha && st !== 'V' ? `<div class="aviso" role="note">${svg('cal')}<p>Suas férias vão de ${fmt(fMinha.inicio)} a ${fmt(fMinha.fim)}. Nesses dias você sai da escala.</p></div>` : ''}<section class="stack">
    <div class="panel"><div class="row sp" style="margin-bottom:14px"><h2>Esta semana</h2><span class="chip"><span class="dot ${f.turma}"></span>Turma ${f.turma} · ${hTurmaEm(f.turma, monday(t), addD(monday(t), 6))}${colega ? ` · com ${esc(colega)}` : ''}</span></div>${weekCards(id, monday(t))}
    <div class="row sp" style="margin:22px 0 14px"><h2>Próxima semana</h2></div>${weekCards(id, addD(monday(t), 7))}</div>
    <div class="grid2">
@@ -415,6 +419,17 @@ function inicio() {
     </div>
    </div>
   </section>`);
+}
+/* Ponto de hoje no Início do funcionário: a próxima batida (ou a contagem do intervalo) e o atalho para bater. */
+function pontoHoje(id) {
+  if (!PT) return '';
+  const ag = agoraPT(), s = E.status(id, ag.data);
+  if (!works(s)) return '';
+  const v = Ponto.doDia(PT.batidas, id, ag.data), n = Ponto.quantas(v), [ini, fim] = E.horario(id, ag.data), d = descansoDe(id);
+  const txt = n >= 4 ? `Dia completo: entrada às <span class="mono">${v[0].hora}</span> e saída às <span class="mono">${v[3].hora}</span>.`
+    : d ? `No intervalo até <span class="mono">${d.fimHora}</span>.`
+    : n ? `Próxima batida: ${Ponto.NOMES_CURTOS[n]}.` : `Entrada às <span class="mono">${ini}</span>, saída às <span class="mono">${fim}</span>.`;
+  return `<div class="panel pt-hoje"><div class="row" style="flex-wrap:nowrap">${svg('clock')}<div><h3>Ponto de hoje</h3><p class="mut">${txt}</p></div></div>${n < 4 ? '<a class="btn pri" href="#ponto" style="display:inline-flex;align-items:center;text-decoration:none">Bater ponto</a>' : '<a class="btn" href="#ponto" style="display:inline-flex;align-items:center;text-decoration:none">Ver ponto</a>'}</div>`;
 }
 function painel() {
   const t = hoje(), quem = ativos().filter((f) => works(E.status(f.id, t)));
@@ -449,9 +464,9 @@ async function imprimir() {
   window.print();
 }
 /* Folha de ponto: uma página por funcionário. Gestão escolhe a pessoa (ou todas); funcionário imprime a dele. */
-async function imprimirPonto(mes, ids) {
-  const [y, mo] = mes.split('-').map(Number), box = $('#folha');
-  box.innerHTML = Folha.ponto(E, { ano: y, mes: mo - 1, ids, agora: new Date(), versao: VER, quem: ST.me.nome, logo: '/icons/simbolo-claro.webp' });
+async function imprimirPonto(html) {
+  const box = $('#folha');
+  box.innerHTML = html;
   const imgs = [...box.querySelectorAll('img')];
   await Promise.all(imgs.map((i) => (i.decode ? i.decode().catch(() => {}) : null)));
   if (document.fonts && document.fonts.ready) await document.fonts.ready.catch(() => {});
@@ -471,6 +486,211 @@ function escala() {
   ${avisoMudanca()}${board(start, days, UI.view === 'mes')}
   <div class="legend"><span><i style="background:var(--sf)"></i><b style="color:var(--ac)">T</b> trabalho</span><span><i style="background:var(--sf)"></i><b style="color:var(--ac)">D</b> domingo extra, ${H().especial.join('–')}</span><span><i class="hatch"></i>folga, <b>×</b> empresa fechada</span><span><i style="background:var(--acsoft)"></i><b>Fé</b> férias, <b style="color:var(--ac)">T<sup>I</sup></b> horário intermediário nas férias</span><span><i style="background:var(--warnsoft)"></i>feriado: <b>F✓</b> trabalha, <b>?</b> vaga aberta (feriados e vésperas de Natal e Ano Novo)</span><span><span class="dot A"></span> turma A, ${hTurmaEm('A', start, fimP)} <span class="dot B" style="margin-left:8px"></span> turma B, ${hTurmaEm('B', start, fimP)}</span></div>
   <div class="panel" style="margin-top:20px"><h3>Como a escala gira</h3><p class="mut" style="margin-top:6px;max-width:70ch">Neste período a turma A trabalha ${hTurmaEm('A', start, fimP)} e a turma B ${hTurmaEm('B', start, fimP)}. De segunda a sábado cada pessoa trabalha 5 dias e tem uma folga de segunda a quinta, num dia só dela, para nunca faltarem duas pessoas no mesmo dia; o domingo é a segunda folga. O dia da folga vale para o mês, e a semana que vira o mês segue o mês em que começou, para ninguém ficar sem folga ou com duas na mesma semana. Cada pessoa escolhe o seu em Folgas, e quem não escolher fica com o dia do revezamento, que o sistema marca no último dia do mês anterior. Aos domingos uma turma trabalha das ${H().especial.join(' às ')} como dia extra, fora do 5x2, e a outra folga, alternando toda semana. Quem for trabalhar no feriado também faz das ${H().especial.join(' às ')}. O domingo pode ser trocado com alguém da outra turma. Nas vésperas de Natal e Ano Novo (24/12 e 31/12) quem quiser trabalhar coloca o nome, como nos feriados, e o horário é das ${H().vespera.join(' às ')}.</p></div>`);
+}
+/* ---------- ponto digital (v0.10.0): controle interno ---------- */
+// PT: batidas e ajustes carregados do servidor. agora/offset: hora do servidor (fuso de Aracaju) para o relógio da tela.
+let PT = null;
+const agoraMs = () => Date.now() + ((PT && PT.offset) || 0);
+async function carregarPonto() {
+  const juntar = (a, b) => { const m = new Map(); for (const x of [...a, ...b]) m.set(x.id, x); return [...m.values()]; };
+  const t0 = Date.now();
+  let r = { agora: null, batidas: [], ajustes: [] };
+  // Um dia a mais para cada lado: o dia que vale é o do servidor (Aracaju), mesmo com o relógio do celular errado.
+  const meus = meFid() ? await api('GET', `/api/ponto?de=${iso(addD(hoje(), -8))}&ate=${iso(addD(hoje(), 1))}`) : null;
+  if (meus) r = meus;
+  if (gestao()) {
+    const de = UI.pdia || iso(addD(hoje(), -1)), ate = UI.pdia || iso(addD(hoje(), 1));
+    const eq = await api('GET', `/api/ponto?de=${de}&ate=${ate}`);
+    r = { agora: eq.agora, batidas: juntar(r.batidas, eq.batidas), ajustes: juntar(r.ajustes, eq.ajustes) };
+  }
+  if (!r.agora) r.agora = { ms: Date.now(), data: iso(hoje()), hora: '' };
+  // Metade do tempo da ida e volta: a hora do servidor chegou um pouco antes de a resposta chegar aqui.
+  PT = { ...r, offset: r.agora.ms + (Date.now() - t0) / 2 - Date.now(), erro: '' };
+}
+const pillTom = { mut: 'sit', ok: 'sit ok', warn: 'sit warn', bad: 'sit bad' };
+const agoraPT = () => ({ data: Ponto.dataBR(agoraMs()), hora: Ponto.horaBR(agoraMs()) });
+/* Contagem do intervalo (ou null). */
+function descansoDe(id) {
+  const ag = agoraPT(), v = Ponto.doDia(PT.batidas, id, ag.data);
+  return Ponto.descanso(v, ag.data, E.cfg, agoraMs());
+}
+function descansoHtml(id) {
+  const d = descansoDe(id);
+  if (!d) return '';
+  const passou = d.restaMs < 0, pct = Math.min(100, Math.max(0, 100 - (d.restaMs / d.total) * 100));
+  return `<div class="desc${passou ? ' passou' : ''}" id="descanso" data-fid="${id}" role="timer" aria-live="off">
+   <div><span class="note">${passou ? 'O intervalo passou de' : 'Intervalo: faltam'}</span><b class="mono desc-t" id="descTempo">${Ponto.relogioDe(d.restaMs)}</b></div>
+   <div class="desc-bar" aria-hidden="true"><i id="descBarra" style="width:${pct.toFixed(1)}%"></i></div>
+   <p class="note">Volta às <b class="mono">${d.fimHora}</b> (${Ponto.intervaloMin(E.cfg)} min). Quando voltar, toque em Volta intervalo.</p></div>`;
+}
+/* Cartão de bater ponto de quem está na escala. */
+function batCard(id) {
+  const ag = agoraPT(), data = ag.data, s = E.status(id, data), v = Ponto.doDia(PT.batidas, id, data), n = Ponto.quantas(v);
+  const [ini, fim] = E.horario(id, data), trab = works(s);
+  const escalaTxt = s === 'V' ? 'férias' : trab ? `das <span class="mono">${ini}</span> às <span class="mono">${fim}</span>` : s === 'X' ? 'empresa fechada' : 'folga';
+  let corpo;
+  if (s === 'V' || !trab) {
+    corpo = `<div class="pt-folga hatch"><b>${s === 'V' ? 'Você está de férias' : s === 'X' ? 'Hoje a empresa não abre' : 'Hoje é sua folga'}</b><p class="note">${s === 'V' ? 'Nos dias de férias não tem batida.' : 'Folga referente à escala 5x2. Se for chamado para trabalhar, a gestão lança as batidas como hora extra.'}</p></div>`;
+  } else {
+    const at = Ponto.atraso(v, ini);
+    const botoes = Ponto.NOMES.map((l, i) => {
+      const b = v[i], prox = i === n;
+      return `<button type="button" class="bat${prox ? ' prox' : b ? ' feito' : ''}" data-bater="${i}" ${prox ? '' : 'disabled'} aria-label="${prox ? `Bater ${l.toLowerCase()} agora` : `${l}: ${b ? b.hora : 'ainda não'}`}"><span>${l}</span><b class="mono">${b ? b.hora : '--:--'}</b></button>`;
+    }).join('');
+    const prox = n < 4 ? `Próxima batida: ${Ponto.NOMES[n].toLowerCase()}. Toque no botão azul na hora certa.` : 'Dia completo. Até amanhã.';
+    corpo = `<div class="bats">${botoes}</div>${descansoHtml(id)}<p class="note">${prox}${at ? ` Entrada com atraso de <span class="mono">${at}</span> min.` : ''}</p>`;
+  }
+  const ult = v.filter(Boolean).pop();
+  const loc = ult && ult.lat != null ? `Última batida com localização registrada${ult.precisao != null ? ` (cerca de ${ult.precisao} m)` : ''}.` : ult && ult.origem === 'app' ? 'Última batida sem localização: o celular não liberou.' : 'O app pede a localização só no toque do botão e guarda junto da batida, para a gestão conferir.';
+  return `<div class="panel ptc"><div class="ptc-top"><div><h2>Bater ponto</h2><p class="mut" style="margin-top:4px">Hoje, ${fmt(fromIso(data))}: ${escalaTxt}</p></div>
+   <div class="ptc-rel"><span class="note">Hora de Aracaju (servidor)</span><b class="mono" id="relogio" aria-live="off">${Ponto.horaSegBR(agoraMs())}</b></div></div>
+   ${corpo}<p class="ptc-loc">${svg('pin')}<span>${loc} A hora é sempre a do servidor, não a do celular.</span></p></div>`;
+}
+/* Linhas do dia e dos últimos dias de quem está na escala. */
+function batHistorico(id) {
+  const ag = agoraPT(), v = Ponto.doDia(PT.batidas, id, ag.data);
+  const ajDe = (k, i) => PT.ajustes.filter((a) => String(a.funcionario_id) === String(id) && a.data === k && a.tipo === i).pop();
+  const nota = (b, k, i) => (b.ajustado ? (b.origem === 'gestao' ? 'lançada pela gestão' : `ajustada, era ${esc(b.hora_original || (ajDe(k, i) || {}).de || '')}`) : b.lat != null ? 'com localização' : 'sem localização');
+  const hojeL = v.map((b, i) => (b ? `<li><span>${Ponto.NOMES[i]}</span><span><b class="mono">${b.hora}</b> <span class="note">${nota(b, ag.data, i)}</span></span></li>` : '')).join('');
+  const linhas = [1, 2, 3, 4, 5, 6].map((k) => {
+    const d = addD(fromIso(ag.data), -k), kk = iso(d), w = Ponto.doDia(PT.batidas, id, kk), s = Ponto.situacao(E, id, kk, w, ag);
+    return `<tr><td class="mono">${WD[d.getDay()]} ${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}</td><td class="mono">${w[0] ? w[0].hora : '—'}</td><td class="mono">${w[3] ? w[3].hora : '—'}</td><td><span class="${pillTom[s.tom]}">${esc(s.txt)}</span></td></tr>`;
+  }).join('');
+  return `<div class="panel"><h2>Hoje</h2>${hojeL ? `<ol class="bat-lista">${hojeL}</ol>` : '<p class="mut" style="margin-top:6px">Nenhuma batida ainda.</p>'}
+   <h2 style="margin-top:22px">Últimos dias</h2><div class="tbl-x"><table class="tbl"><thead><tr><th>Dia</th><th>Entrada</th><th>Saída</th><th>Situação</th></tr></thead><tbody>${linhas}</tbody></table></div></div>`;
+}
+function ponto() {
+  if (!PT) return shell('ponto', `<div class="head"><div><h1>Ponto</h1></div></div><div class="panel"><p class="mut">Não deu para carregar o ponto agora. Confira a internet.</p><button class="btn" data-act="recarregar" style="margin-top:12px">Tentar de novo</button></div>`);
+  const folhaBtn = podePonto() ? `<button class="btn sm imp" data-act="ponto">${svg('cal')}<span>Folha de ponto</span></button>` : '';
+  if (!gestao()) {
+    const id = meFid();
+    if (!id || !func(id) || !func(id).ativo) return shell('ponto', `<div class="head"><div><h1>Ponto</h1></div></div><div class="panel"><p class="mut">Seu login ainda não está numa turma. Peça para a gestão colocar você na escala.</p></div>`);
+    return shell('ponto', `<div class="head"><div><h1>Ponto</h1><p class="mut" style="margin-top:6px">Controle interno das batidas, com a hora do servidor.</p></div>${folhaBtn}</div>
+    <div class="pt-grid">${batCard(id)}${batHistorico(id)}</div>`);
+  }
+  return pontoGestao(folhaBtn);
+}
+function pontoGestao(folhaBtn) {
+  const ag = agoraPT(), dia = UI.pdia || ag.data, ehHoje = dia === ag.data;
+  const ajDia = PT.ajustes.filter((a) => a.data === dia);
+  const mapa = (b, l) => (b && b.lat != null ? ` <a class="loc" href="https://www.google.com/maps?q=${b.lat},${b.lng}" target="_blank" rel="noopener" aria-label="Ver no mapa onde a ${l} foi batida">${svg('pin')}</a>` : '');
+  let trab = 0;
+  const linhas = ativos().slice().sort((a, b) => (a.turma === b.turma ? a.nome.localeCompare(b.nome, 'pt-BR') : a.turma < b.turma ? -1 : 1)).map((f) => {
+    const v = Ponto.doDia(PT.batidas, f.id, dia), s = E.status(f.id, dia), sit = Ponto.situacao(E, f.id, dia, v, ag);
+    if (ehHoje && /^(Trabalhando|No intervalo)/.test(sit.txt)) trab++;
+    const [a, b] = E.horario(f.id, dia);
+    const esc1 = s === 'V' ? 'férias' : works(s) ? `${a}–${b}` : s === 'X' ? 'fechado' : 'folga';
+    const cel = (i) => (v[i] ? `<span class="mono">${v[i].hora}${v[i].ajustado ? '*' : ''}</span>${mapa(v[i], Ponto.NOMES_CURTOS[i])}` : `<span class="mut">${works(s) ? '—' : ''}</span>`);
+    const pode = s !== 'V' && dia <= ag.data;
+    return `<tr><td class="nm"><span class="dot ${f.turma}"></span> <b>${esc(first(f.nome))}</b></td><td class="mono esc1">${esc1}</td>${[0, 1, 2, 3].map((i) => `<td>${cel(i)}</td>`).join('')}<td><span class="${pillTom[sit.tom]}">${esc(sit.txt)}</span></td><td class="ac">${pode ? `<button class="btn sm" data-ajustar="${f.id}" aria-label="Ajustar o ponto de ${esc(first(f.nome))}">Ajustar</button>` : ''}</td></tr>`;
+  }).join('');
+  const quando = (x) => Ponto.horaBR(new Date(x));
+  const ajLista = ajDia.map((x) => { const f = func(x.funcionario_id); return `<li><b>${esc(first(f ? f.nome : '?'))}</b>, ${Ponto.NOMES_CURTOS[x.tipo]}: <span class="mono">${x.de || 'sem batida'}</span> para <b class="mono">${x.para}</b>. Justificativa: ${esc(x.justificativa)} <span class="note">Feito por ${esc(first(x.feito_por_nome || 'gestão'))} às <span class="mono">${quando(x.feito_em)}</span>${Ponto.dataBR(new Date(x.feito_em)) !== x.data ? ` de ${fmtCurto(fromIso(Ponto.dataBR(new Date(x.feito_em))))}` : ''}.</span></li>`; }).join('');
+  const meu = meFid() && func(meFid()) && func(meFid()).ativo ? batCard(meFid()) : '';
+  const resumo = ehHoje ? `${trab} ${trab === 1 ? 'pessoa trabalhando' : 'trabalhando'} agora` : 'batidas do dia';
+  return shell('ponto', `<div class="head"><div><h1>Ponto da equipe</h1><p class="mut" style="margin-top:6px">${fmt(fromIso(dia))} · ${resumo}</p></div>
+   <div class="pt-ctl">${folhaBtn}<div class="pt-nav"><button class="btn sm" data-pdia="-1" aria-label="Dia anterior">‹</button><label class="sr" for="pData">Dia</label><input type="date" id="pData" class="pdata" value="${dia}" max="${ag.data}" data-pdata><button class="btn sm" data-pdia="1" aria-label="Próximo dia" ${ehHoje ? 'disabled' : ''}>›</button><button class="btn sm" data-pdia="0" ${ehHoje ? 'disabled' : ''}>Hoje</button></div></div></div>
+  <div class="stack">${meu}
+   <div class="panel" style="padding:0"><div class="tbl-x"><table class="tbl pt-eq"><thead><tr><th class="nm">Pessoa</th><th>Escala</th><th>Entrada</th><th>Saída intervalo</th><th>Volta intervalo</th><th>Saída</th><th>Situação</th><th class="ac"><span class="sr">Ação</span></th></tr></thead><tbody>${linhas || '<tr><td colspan="8" class="mut">Ninguém na escala.</td></tr>'}</tbody></table></div>
+    <p class="note" style="padding:0 18px 16px">* ajustado pela gestão. O alfinete abre no mapa o lugar da batida, quando o celular liberou a localização.</p></div>
+   <div class="panel"><h2>Ajustes registrados</h2>${ajLista ? `<ul class="aj-lista">${ajLista}</ul>` : `<p class="mut" style="margin-top:6px">Nenhum ajuste ${ehHoje ? 'hoje' : 'nesse dia'}. Toque em Ajustar numa linha para corrigir uma batida esquecida ou errada.</p>`}</div>
+  </div>`);
+}
+/* Localização no toque do botão: espera no máximo 8 segundos e segue sem ela se o celular não liberar. */
+function pegarLocal() {
+  return new Promise((ok) => {
+    const geo = navigator.geolocation;
+    if (!geo) return ok({});
+    let feito = false;
+    const fim = (x) => { if (!feito) { feito = true; ok(x); } };
+    setTimeout(() => fim({}), 8000);
+    try { geo.getCurrentPosition((p) => fim({ lat: p.coords.latitude, lng: p.coords.longitude, precisao: p.coords.accuracy }), () => fim({}), { enableHighAccuracy: true, timeout: 7000, maximumAge: 60000 }); }
+    catch { fim({}); }
+  });
+}
+async function baterPonto(tipo) {
+  const loc = await pegarLocal();
+  try {
+    const r = await api('POST', '/api/ponto/bater', { tipo, ...loc });
+    await carregarPonto(); render();
+    toast(`${Ponto.NOMES[tipo]} registrada às ${r.hora}${r.local ? '' : ', sem localização'}`);
+  } catch (e) {
+    if (e.status === 409) await carregarPonto().catch(() => {});
+    render(); toast(e.message);
+  }
+}
+/* Relógio da tela e contagem do intervalo: atualiza só o texto, uma vez por segundo. */
+function tickPonto() {
+  if (!PT) return;
+  const r = document.getElementById && document.getElementById('relogio');
+  if (r) r.textContent = Ponto.horaSegBR(agoraMs());
+  const box = document.getElementById && document.getElementById('descanso');
+  if (box) {
+    const d = descansoDe(Number(box.dataset.fid));
+    if (!d) return;
+    const passou = d.restaMs < 0;
+    if (passou !== box.classList.contains('passou')) { box.classList.toggle('passou', passou); const l = box.querySelector('.note'); if (l) l.textContent = passou ? 'O intervalo passou de' : 'Intervalo: faltam'; }
+    const t = document.getElementById('descTempo'); if (t) t.textContent = Ponto.relogioDe(d.restaMs);
+    const b = document.getElementById('descBarra'); if (b) b.style.width = `${Math.min(100, Math.max(0, 100 - (d.restaMs / d.total) * 100)).toFixed(1)}%`;
+  }
+}
+setInterval(tickPonto, 1000);
+/* Ajuste da gestão. */
+function dialogoAjuste(fid) {
+  const f = func(fid), dia = UI.pdia || agoraPT().data, v = Ponto.doDia(PT.batidas, fid, dia), n = Ponto.quantas(v);
+  const sel = n < 4 ? n : 3;
+  const op = Ponto.NOMES.map((l, i) => `<option value="${i}" ${i === sel ? 'selected' : ''}>${l} · ${v[i] ? v[i].hora + (v[i].ajustado ? ' (ajustada)' : '') : 'sem batida'}</option>`).join('');
+  dialogo(`<h2>Ajustar o ponto de ${esc(first(f.nome))}</h2><p class="mut">${fmt(fromIso(dia))}</p><p class="note">A batida original fica guardada. O ajuste aparece marcado com * na folha de ponto, com a justificativa em Observações.</p>
+   <label>Batida<select name="tipo">${op}</select></label><label>Hora certa<input type="time" name="hora" required></label>
+   <label>Justificativa (obrigatória)<textarea name="justificativa" rows="3" maxlength="${Ponto.JUST_MAX}" required placeholder="ex.: esqueceu de bater na volta do almoço"></textarea></label>`,
+  async (fd) => {
+    const b = { funcionario_id: fid, data: dia, tipo: Number(fd.get('tipo')), hora: fd.get('hora'), justificativa: String(fd.get('justificativa') || '').trim() };
+    const erro = Ponto.validarAjuste({ v, tipo: b.tipo, hora: b.hora, justificativa: b.justificativa, data: dia, hoje: agoraPT().data, status: E.status(fid, dia) });
+    if (erro) throw new Error(erro);
+    await api('POST', '/api/ponto/ajuste', b);
+    await carregarPonto(); render(); toast(`Ponto de ${first(f.nome)} ajustado`);
+  }, 'Salvar ajuste');
+}
+/* Folha de ponto em PDF (para assinar no gov.br): cada página é uma imagem da folha, em A4. */
+const carregarScript = (src) => new Promise((ok, falha) => {
+  if (document.querySelector(`script[src="${src}"]`) && (window.jspdf || src.indexOf('jspdf') < 0) && (window.html2canvas || src.indexOf('html2canvas') < 0)) return ok();
+  const s = document.createElement('script'); s.src = src; s.onload = () => ok(); s.onerror = () => falha(new Error('Não deu para gerar o PDF agora. Confira a internet e tente de novo.'));
+  document.head.appendChild(s);
+});
+async function folhaPontoHtml(mes, ids, preenchida) {
+  const [y, mo] = mes.split('-').map(Number), n = new Date(y, mo, 0).getDate();
+  let dados = { batidas: [], ajustes: [] };
+  if (preenchida) dados = await api('GET', `/api/ponto?de=${mes}-01&ate=${mes}-${String(n).padStart(2, '0')}${gestao() && ids && ids.length === 1 ? `&funcionario_id=${ids[0]}` : ''}`);
+  return Folha.ponto(E, { ano: y, mes: mo - 1, ids, agora: new Date(), versao: VER, quem: ST.me.nome, logo: '/icons/simbolo-claro.webp', preenchida, batidas: dados.batidas, ajustes: dados.ajustes });
+}
+async function baixarPontoPdf(mes, ids, preenchida) {
+  const html = await folhaPontoHtml(mes, ids, preenchida);
+  await carregarScript(`/vendor/html2canvas.min.js?v=${VER}`);
+  await carregarScript(`/vendor/jspdf.umd.min.js?v=${VER}`);
+  const box = document.createElement('div');
+  box.className = 'pdf-box'; box.setAttribute('aria-hidden', 'true'); box.innerHTML = html;
+  document.body.appendChild(box);
+  try {
+    await Promise.all([...box.querySelectorAll('img')].map((i) => (i.decode ? i.decode().catch(() => {}) : null)));
+    if (document.fonts && document.fonts.ready) await document.fonts.ready.catch(() => {});
+    const pdf = new window.jspdf.jsPDF({ unit: 'mm', format: 'a4', orientation: 'portrait' });
+    const pags = [...box.querySelectorAll('article.fl')];
+    for (let i = 0; i < pags.length; i++) {
+      const cv = await window.html2canvas(pags[i], { scale: 2, backgroundColor: '#ffffff', logging: false });
+      const r = cv.height / cv.width; let w = 190, h = w * r;
+      if (h > 279) { h = 279; w = h / r; }
+      if (i) pdf.addPage();
+      pdf.addImage(cv.toDataURL('image/jpeg', 0.92), 'JPEG', (210 - w) / 2, 9, w, h);
+    }
+    const um = ids && ids.length === 1 && func(ids[0]);
+    pdf.save(`folha-de-ponto-${mes}${um ? `-${first(um.nome).toLowerCase().normalize('NFD').replace(/[^a-z0-9]/g, '')}` : ''}.pdf`);
+  } finally { box.remove(); }
+}
+/* Depois do PDF: os passos do assinador do gov.br (grátis, sem integração com o app). */
+function mostrarAssinador() {
+  dialogo(`<h2>PDF da folha baixado</h2><p class="mut">Para assinar de graça pelo gov.br:</p>
+   <ol class="passos"><li>Abra o assinador do gov.br e entre com a conta gov.br (nível prata ou ouro).</li><li>Envie o PDF que acabou de baixar.</li><li>Escolha onde a assinatura aparece, na linha do funcionário.</li><li>Confirme com o código que chega no app gov.br.</li><li>Baixe o PDF assinado e mande para a gestão ou para o RH.</li></ol>
+   <a class="btn pri" href="https://assinador.iti.br" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;justify-content:center;text-decoration:none">Abrir o assinador do gov.br</a>`, async () => {}, 'Fechar', { semCancelar: true });
 }
 function feriadoRow(h, mine, id) {
   const x = fromIso(h.data), cal = `<div class="cal"><span>${MES[x.getMonth()]}</span><b class="mono">${x.getDate()}</b></div>`;
@@ -684,6 +904,7 @@ function equipe() {
     <form class="panel formg" id="fHor"><h2>Horários e regras</h2><p class="note">${proxMud ? `Horário que vale até ${fmtCurto(addD(fromIso(proxMud.desde), -1))}. O horário novo de ${fmtCurto(proxMud.desde)} fica na mudança com data.` : 'Horário que vale hoje. Para mudar a partir de um dia, use a mudança com data.'}</p>
      <div class="hlista">${hrow('A', 'Turma A')}${hrow('B', 'Turma B')}${hrow('especial', 'Domingo e feriado')}${hrow('vespera', '24/12 e 31/12')}</div>
      <label>Turma no domingo desta semana<select name="tdom">${['A', 'B'].map((t) => `<option value="${t}" ${E.turmaDomingo(addD(monday(hoje()), 6)) === t ? 'selected' : ''}>Turma ${t}</option>`).join('')}</select></label>
+     <label>Intervalo do ponto (minutos)<input type="number" name="ponto_intervalo" min="15" max="180" step="5" value="${Ponto.intervaloMin(E.cfg)}" inputmode="numeric"><span class="note">Tempo da contagem que aparece para o funcionário depois da saída para o intervalo.</span></label>
      <label class="check"><input type="checkbox" name="revezar" ${E.cfg.revezar !== false ? 'checked' : ''}><span><b>Revezar as folgas todo mês</b><span class="note" style="display:block">Quem não escolher o dia fica com o dia seguinte ao do mês anterior. Desmarcado, repete o mesmo dia.</span></span></label>
      <p class="err" id="horErr" role="alert"></p>
      <div><button class="btn" type="submit">Salvar horários e regras</button></div>
@@ -728,7 +949,7 @@ function erro(msg) {
 }
 
 /* ---------- render ---------- */
-const ROUTES = { inicio, escala, feriados, trocas, equipe, usuarios, conta };
+const ROUTES = { inicio, ponto, escala, feriados, trocas, equipe, usuarios, conta };
 let carregando = null;
 async function render() {
   const r = (location.hash || '#inicio').slice(1) || 'inicio';
@@ -743,6 +964,12 @@ async function render() {
     catch (e) { carregando = null; if (!ST && !e.trocar && location.hash !== '#login' && location.hash !== '#novasenha') app.innerHTML = erro(e.message); return; }
     carregando = null;
   }
+  // Ponto: carrega as batidas antes de montar a tela (rota Ponto e Início de quem está na escala).
+  if (r === 'ponto' || (r === 'inicio' && !gestao() && meFid())) {
+    try { await carregarPonto(); } catch (e) { if (e.trocar) return; if (r === 'ponto') PT = null; }
+  }
+  // Enquanto carregava, a pessoa pode ter ido para outra tela: quem desenha é o render dessa outra tela.
+  if (((location.hash || '#inicio').slice(1) || 'inicio') !== r) return;
   app.innerHTML = (ROUTES[r] || nao)();
   tsPintar();
   window.scrollTo(0, 0);
@@ -763,15 +990,18 @@ async function acao(fn, ok) {
 }
 
 /* ---------- diálogos ---------- */
-function dialogo(html, onSubmit, ok = 'Salvar') {
+function dialogo(html, onSubmit, ok = 'Salvar', o = {}) {
   const d = $('#dlg');
-  d.innerHTML = `<form method="dialog" class="formg" novalidate>${html}<p class="err" role="alert"></p><div class="row" style="justify-content:flex-end"><button class="btn" value="cancel" formnovalidate>Cancelar</button><button class="btn pri" value="ok">${esc(ok)}</button></div></form>`;
+  // o.semCancelar: só o botão principal. o.extra: { v, l } segundo botão (o valor chega em onSubmit).
+  d.innerHTML = `<form method="dialog" class="formg" novalidate>${html}<p class="err" role="alert"></p><div class="row" style="justify-content:flex-end">${o.semCancelar ? '' : '<button class="btn" value="cancel" formnovalidate>Cancelar</button>'}${o.extra ? `<button class="btn" value="${esc(o.extra.v)}">${esc(o.extra.l)}</button>` : ''}<button class="btn pri" value="ok">${esc(ok)}</button></div></form>`;
   const f = d.querySelector('form');
   f.addEventListener('submit', async (ev) => {
     if (ev.submitter && ev.submitter.value === 'cancel') return;
     ev.preventDefault();
-    try { await onSubmit(new FormData(f)); d.close(); }
+    const bts = f.querySelectorAll('button'); bts.forEach((b) => { b.disabled = true; });
+    try { await onSubmit(new FormData(f), ev.submitter ? ev.submitter.value : 'ok'); d.close(); }
     catch (e) { f.querySelector('.err').textContent = e.message; }
+    finally { bts.forEach((b) => { b.disabled = false; }); }
   });
   if (d.showModal) d.showModal(); else d.setAttribute('open', '');
   const i = f.querySelector('input,select'); if (i) i.focus();
@@ -794,15 +1024,29 @@ document.addEventListener('click', async (ev) => {
     return;
   }
   if (d.act === 'ponto') {
-    const atual = Escala.mesDe(hoje()), base = Escala.mesDe(mesImpressao());
+    const atual = Escala.mesDe(hoje()), base = Escala.mesDe(location.hash === '#escala' ? mesImpressao() : hoje());
     const meses = [-2, -1, 0, 1, 2, 3].map((n) => Escala.mesMais(atual, n));
     if (!meses.includes(base)) meses.push(base);
     const nomeM = (m) => { const [y, mo] = m.split('-').map(Number); return `${MESL[mo - 1]} de ${y}`; };
     const pessoas = gestao() ? `<label>Funcionário<select name="quem"><option value="">Todos, uma folha por pessoa</option>${ativos().map((f) => `<option value="${f.id}">${esc(f.nome)}</option>`).join('')}</select></label>` : `<p class="note">Folha de ${esc(func(meFid()).nome)}.</p>`;
     dialogo(`<h2>Folha de ponto</h2><label>Mês<select name="mes">${meses.sort().map((m) => `<option value="${m}" ${m === base ? 'selected' : ''}>${nomeM(m)}</option>`).join('')}</select></label>${pessoas}
-     <p class="note">Uma página A4 por pessoa, com a escala de cada dia, as folgas da escala 5x2, as férias e as colunas de entrada, intervalo, saída, hora extra e observações.</p>`,
-      async (fd) => { const quem = gestao() ? fd.get('quem') : String(meFid()); setTimeout(() => imprimirPonto(fd.get('mes'), quem ? [quem] : null).catch(() => toast('Não deu para abrir a impressão. Tente de novo.')), 50); }, 'Imprimir');
+     <fieldset class="opc"><legend>Horários</legend><label class="check"><input type="radio" name="pre" value="1" checked><span><b>Preenchida com as batidas do app</b><span class="note" style="display:block">Ajustes da gestão saem com * e a justificativa em Observações.</span></span></label><label class="check"><input type="radio" name="pre" value="0"><span><b>Em branco</b><span class="note" style="display:block">Para preencher à mão.</span></span></label></fieldset>
+     <p class="note">Uma página A4 por pessoa, com a escala de cada dia, as folgas da escala 5x2 e as férias. Baixar PDF gera o arquivo para assinar no gov.br.</p>`,
+      async (fd, bt) => {
+        const quem = gestao() ? fd.get('quem') : String(meFid()), ids = quem ? [quem] : null, pre = fd.get('pre') !== '0', mes = fd.get('mes');
+        if (bt === 'pdf') { await baixarPontoPdf(mes, ids, pre); setTimeout(mostrarAssinador, 30); return; }
+        const html = await folhaPontoHtml(mes, ids, pre);
+        setTimeout(() => imprimirPonto(html).catch(() => toast('Não deu para abrir a impressão. Tente de novo.')), 50);
+      }, 'Imprimir', { extra: { v: 'pdf', l: 'Baixar PDF' } });
     return;
+  }
+  if (d.bater !== undefined) { document.querySelectorAll('[data-bater]').forEach((b) => { b.disabled = true; }); baterPonto(Number(d.bater)); return; }
+  if (d.ajustar) { dialogoAjuste(Number(d.ajustar)); return; }
+  if (d.pdia !== undefined) {
+    const n = Number(d.pdia), h = agoraPT().data, at = UI.pdia || h;
+    UI.pdia = n === 0 ? h : iso(addD(fromIso(at), n));
+    if (UI.pdia > h) UI.pdia = h;
+    render(); return;
   }
   if (d.delferias) { if (confirm(`Tirar as férias de ${d.nome}? A escala volta a ser como antes nesses dias.`)) acao(() => api('DELETE', `/api/ferias/${d.delferias}`), `Férias de ${d.nome} retiradas`); return; }
   if (d.act === 'imprimir') { imprimir().catch(() => toast('Não deu para abrir a impressão. Tente de novo.')); return; }
@@ -857,6 +1101,7 @@ document.addEventListener('click', async (ev) => {
 });
 document.addEventListener('change', (ev) => {
   const t = ev.target;
+  if (t.hasAttribute('data-pdata') && Escala.isIso(t.value)) { const h = agoraPT().data; UI.pdia = t.value > h ? h : t.value; render(); return; }
   if (t.name === 'tipo' && t.closest('#fTroca')) { UI.tipo = t.value; UI.col = null; render(); }
   if (t.hasAttribute('data-col')) { UI.col = t.value; render(); }
   if (t.hasAttribute('data-gfolga')) {
@@ -902,7 +1147,7 @@ document.addEventListener('submit', async (ev) => {
     const semanaAtual = Math.round((monday(hoje()) - monday(fromIso(E.cfg.referencia))) / 864e5 / 7);
     const escolhida = fd.get('tdom'), outra = escolhida === 'A' ? 'B' : 'A';
     const turma_domingo_par = ((semanaAtual % 2) + 2) % 2 === 0 ? escolhida : outra;
-    try { await api('PUT', '/api/config', { horarios: h, turma_domingo_par, revezar: fd.get('revezar') === 'on' }); await recarregar(); toast('Regras salvas'); }
+    try { await api('PUT', '/api/config', { horarios: h, turma_domingo_par, revezar: fd.get('revezar') === 'on', ponto_intervalo: Number(fd.get('ponto_intervalo')) }); await recarregar(); toast('Regras salvas'); }
     catch (e) { $('#horErr').textContent = e.message; }
   }
   if (f.id === 'fFerias') {

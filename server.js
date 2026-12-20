@@ -9,6 +9,7 @@ const jwt = require('jsonwebtoken');
 const { Pool } = require('pg');
 const Escala = require('./lib/escala');
 const Senha = require('./lib/senha');
+const Ponto = require('./lib/ponto');
 const pkg = require('./package.json');
 
 const VERSAO = `v${pkg.version}`;
@@ -34,8 +35,9 @@ function conexao(url) {
 const SCHEMA = (process.env.DB_SCHEMA || 'escala5x2').replace(/[^a-z0-9_]/gi, '');
 const pool = new Pool({ ...conexao(process.env.DATABASE_URL), max: 5, options: `-c search_path=${SCHEMA},public` });
 const q = (sql, params) => pool.query(sql, params);
-// O servidor roda em UTC; "hoje" da escala é sempre a data de Brasília (senão, depois das 21h o dia já conta como passado).
-const hojeBR = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+// O servidor roda em UTC; "hoje" da escala é sempre a data de Aracaju (senão, depois das 21h o dia já conta como passado).
+// v0.10.0: fuso America/Maceio (Sergipe), UTC-3 o ano todo, sem horário de verão.
+const hojeBR = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Maceio', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
 
 /* ---------- banco: esquema e Admin Master ---------- */
 async function prepararBanco() {
@@ -90,6 +92,7 @@ app.get('/sw.js', (req, res) => {
 });
 app.get('/escala.js', (req, res) => res.type('application/javascript').set('Cache-Control', 'no-cache').sendFile(path.join(__dirname, 'lib', 'escala.js')));
 app.get('/folha.js', (req, res) => res.type('application/javascript').set('Cache-Control', 'no-cache').sendFile(path.join(__dirname, 'lib', 'folha.js')));
+app.get('/ponto.js', (req, res) => res.type('application/javascript').set('Cache-Control', 'no-cache').sendFile(path.join(__dirname, 'lib', 'ponto.js')));
 app.use(express.static(PUB, { index: false, setHeaders: (res) => res.set('Cache-Control', 'no-cache') }));
 
 /* ---------- parâmetros de rota ---------- */
@@ -449,6 +452,101 @@ app.post('/api/trocas/:id/:acao', exigir(), async (req, res, next) => {
   finally { client.release(); }
 });
 
+/* ---------- ponto digital (v0.10.0): controle interno ---------- */
+// A hora de cada batida é sempre a do servidor, no fuso de Aracaju (America/Maceio). O funcionário só bate o próprio ponto, em ordem;
+// a gestão vê a equipe e ajusta com justificativa, e a hora original fica guardada (ponto_batidas.hora_original + ponto_ajustes).
+const BATIDA_SQL = `SELECT id, funcionario_id, to_char(data,'YYYY-MM-DD') AS data, tipo, hora, origem, registrado_em, lat, lng, precisao, ajustado, hora_original FROM ponto_batidas`;
+const AJUSTE_SQL = `SELECT id, funcionario_id, to_char(data,'YYYY-MM-DD') AS data, tipo, de, para, justificativa, feito_por_nome, feito_em FROM ponto_ajustes`;
+const PONTO_MAX_DIAS = 62;
+const agoraBR = () => { const ms = Date.now(); return { ms, data: Ponto.dataBR(ms), hora: Ponto.horaBR(ms) }; };
+async function comTravaPonto(fid, fn) {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    // Uma batida ou ajuste por vez da mesma pessoa: dois toques juntos não viram duas batidas iguais.
+    await client.query("SELECT pg_advisory_xact_lock(hashtext('ponto:' || $1))", [String(fid)]);
+    const cq = (sql, p) => client.query(sql, p);
+    const r = await fn(cq);
+    await client.query(r && r.erro ? 'ROLLBACK' : 'COMMIT');
+    return r;
+  } catch (err) { await client.query('ROLLBACK').catch(() => {}); throw err; }
+  finally { client.release(); }
+}
+// Batidas e ajustes de um período (de/ate, até 62 dias). Funcionário recebe só as dele; gestão, de todos (ou de um, com funcionario_id).
+app.get('/api/ponto', exigir(), async (req, res, next) => {
+  try {
+    const hoje = hojeBR();
+    const de = String(req.query.de || hoje), ate = String(req.query.ate || de);
+    if (!Escala.isIso(de) || !Escala.isIso(ate) || ate < de) return res.status(400).json({ erro: 'Período inválido.' });
+    if ((Escala.fromIso(ate) - Escala.fromIso(de)) / 864e5 + 1 > PONTO_MAX_DIAS) return res.status(400).json({ erro: `Peça no máximo ${PONTO_MAX_DIAS} dias de ponto por vez.` });
+    let fid = null;
+    if (!ehGestao(req.u)) {
+      fid = req.u.funcionario_id;
+      if (!fid) return res.json({ agora: agoraBR(), batidas: [], ajustes: [] });
+    } else if (req.query.funcionario_id !== undefined) {
+      fid = Number(req.query.funcionario_id);
+      if (!Number.isInteger(fid) || fid <= 0) return res.status(400).json({ erro: 'Funcionário inválido.' });
+    }
+    const p = fid ? [de, ate, fid] : [de, ate], f = fid ? ' AND funcionario_id=$3' : '';
+    const [b, a] = await Promise.all([
+      q(`${BATIDA_SQL} WHERE data BETWEEN $1 AND $2${f} ORDER BY data, funcionario_id, tipo`, p),
+      q(`${AJUSTE_SQL} WHERE data BETWEEN $1 AND $2${f} ORDER BY feito_em, id`, p)
+    ]);
+    res.json({ agora: agoraBR(), batidas: b.rows, ajustes: a.rows });
+  } catch (e) { next(e); }
+});
+// Quem está na escala (login ligado a um funcionário) bate o próprio ponto. Corpo: { tipo (a batida que a tela mostrou, 0 a 3), lat, lng, precisao (opcionais) }.
+app.post('/api/ponto/bater', exigir(), async (req, res, next) => {
+  try {
+    const fid = req.u.funcionario_id;
+    if (!fid) return res.status(400).json({ erro: 'Seu login não está ligado a um funcionário.' });
+    const tipo = Number(req.body && req.body.tipo), loc = Ponto.localizacao(req.body);
+    const r = await comTravaPonto(fid, async (cq) => {
+      const agora = agoraBR(), data = agora.data;
+      const E = Escala.criar(await carregar(cq));
+      if (!E.funcs.some((x) => String(x.id) === String(fid))) return { erro: 'Você não está na escala.', status: 400 };
+      const v = Ponto.doDia((await cq(`${BATIDA_SQL} WHERE funcionario_id=$1 AND data=$2`, [fid, data])).rows, fid, data);
+      const erro = Ponto.validarBatida({ status: E.status(fid, data), v, tipo, agoraMs: agora.ms });
+      if (erro) return { erro, status: erro.startsWith('Essa batida já') || erro.startsWith('Você acabou') ? 409 : 400 };
+      const ins = await cq(`INSERT INTO ponto_batidas (funcionario_id, data, tipo, hora, origem, registrado_em, lat, lng, precisao)
+        VALUES ($1,$2,$3,$4,'app',$5,$6,$7,$8) RETURNING id`, [fid, data, tipo, agora.hora, new Date(agora.ms), loc.lat, loc.lng, loc.precisao]);
+      return { ok: true, id: ins.rows[0].id, tipo, hora: agora.hora, data, local: loc.lat != null };
+    });
+    if (r.erro) return res.status(r.status).json({ erro: r.erro });
+    res.json(r);
+  } catch (e) {
+    if (e.code === '23505') return res.status(409).json({ erro: 'Essa batida já foi registrada. Atualize a tela para ver a próxima.' });
+    next(e);
+  }
+});
+// Gestão ajusta (ou lança) uma batida. Corpo: { funcionario_id, data, tipo, hora, justificativa }. Justificativa obrigatória.
+app.post('/api/ponto/ajuste', gestao, async (req, res, next) => {
+  try {
+    const b = req.body || {};
+    const fid = Number(b.funcionario_id), data = String(b.data || ''), tipo = Number(b.tipo), hora = String(b.hora || ''), just = String(b.justificativa || '').trim();
+    if (!Number.isInteger(fid) || fid <= 0) return res.status(400).json({ erro: 'Escolha o funcionário.' });
+    if (!Escala.isIso(data)) return res.status(400).json({ erro: 'Data inválida.' });
+    const r = await comTravaPonto(fid, async (cq) => {
+      const E = Escala.criar(await carregar(cq));
+      if (!E.funcs.some((x) => String(x.id) === String(fid))) return { erro: 'Funcionário não está na escala.', status: 404 };
+      const v = Ponto.doDia((await cq(`${BATIDA_SQL} WHERE funcionario_id=$1 AND data=$2`, [fid, data])).rows, fid, data);
+      const erro = Ponto.validarAjuste({ v, tipo, hora, justificativa: just, data, hoje: hojeBR(), status: E.status(fid, data) });
+      if (erro) return { erro, status: 400 };
+      const de = v[tipo] ? v[tipo].hora : null;
+      if (v[tipo]) await cq('UPDATE ponto_batidas SET hora_original = COALESCE(hora_original, hora), hora=$1, ajustado=TRUE WHERE id=$2', [hora, v[tipo].id]);
+      else await cq("INSERT INTO ponto_batidas (funcionario_id, data, tipo, hora, origem, ajustado) VALUES ($1,$2,$3,$4,'gestao',TRUE)", [fid, data, tipo, hora]);
+      await cq('INSERT INTO ponto_ajustes (funcionario_id, data, tipo, de, para, justificativa, feito_por, feito_por_nome) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)',
+        [fid, data, tipo, de, hora, just.slice(0, Ponto.JUST_MAX), req.u.id, req.u.nome]);
+      return { ok: true, de, para: hora };
+    });
+    if (r.erro) return res.status(r.status).json({ erro: r.erro });
+    res.json(r);
+  } catch (e) {
+    if (e.code === '23505') return res.status(409).json({ erro: 'Essa batida acabou de ser registrada. Atualize e tente de novo.' });
+    next(e);
+  }
+});
+
 /* ---------- férias (gestão e Admin Master) ---------- */
 // Corpo: { funcionario_id, inicio, fim, cobrir }. Um período por vez por pessoa: não pode encostar em outro já lançado.
 // Não apaga nada da escala (ajustes, listas de feriado, folgas do mês): nos dias de férias a regra ignora, e tirar as férias devolve tudo.
@@ -611,6 +709,11 @@ app.put('/api/config', gestao, async (req, res, next) => {
     if (r.erro) return res.status(400).json({ erro: r.erro });
     const nova = r.config;
     if (b.revezar !== undefined) nova.revezar = b.revezar === true;
+    if (b.ponto_intervalo !== undefined) {
+      const n = Number(b.ponto_intervalo);
+      if (!Number.isInteger(n) || n < 15 || n > 180) return res.status(400).json({ erro: 'O intervalo do ponto vai de 15 a 180 minutos.' });
+      nova.ponto_intervalo = n;
+    }
     if (b.turma_domingo_par !== undefined) { if (!turmaOk(b.turma_domingo_par)) return res.status(400).json({ erro: 'Turma inválida.' }); nova.turma_domingo_par = b.turma_domingo_par; }
     await q("INSERT INTO config (chave, valor) VALUES ('escala',$1) ON CONFLICT (chave) DO UPDATE SET valor=EXCLUDED.valor", [nova]);
     res.json({ ok: true });
