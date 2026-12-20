@@ -216,25 +216,23 @@ BEGIN
   END IF;
 END $$;
 
--- v0.10.0 (decisão do Eric em 20/12/2026): intervalo de 1 hora fora da jornada. A mudança de 21/12/2026 passa de
--- turma A 10:00–17:12 / turma B 14:48–22:00 para turma A 10:00–18:12 / turma B 13:48–22:00 (7h12 de trabalho + 1h de intervalo),
--- com o motivo que aparece no aviso e nas folhas. Roda uma vez só (marca em config) e só troca o que ainda está com o horário antigo,
--- para não desfazer uma mudança que a gestão já tenha feito à mão em Equipe. Os dias até 20/12 não mudam.
+-- v0.10.1 (decisão do Eric em 20/12/2026): a escala volta a não ter a hora do almoço. A mudança de 21/12/2026 volta para
+-- turma A 10:00–17:12 / turma B 14:48–22:00 e o texto do motivo (intervalo de 1 hora pela CLT) sai do aviso e das folhas.
+-- Desfaz o que a v0.10.0 gravou (marca 'horario_intervalo_1h'). Roda uma vez só (marca em config) e só troca o que ainda está
+-- com o horário da v0.10.0, para não desfazer uma mudança que a gestão já tenha feito à mão em Equipe. Os dias até 20/12 não mudam.
 DO $$
-DECLARE
-  motivo TEXT := 'Pela CLT (art. 71), quem trabalha mais de 6 horas por dia tem direito a um intervalo de no mínimo 1 hora, e esse intervalo não conta como hora trabalhada. Para manter as 7h12 de trabalho por dia, cada turma passa a ficar 1 hora a mais na empresa, com o intervalo dentro desse tempo.';
 BEGIN
-  IF NOT EXISTS (SELECT 1 FROM config WHERE chave = 'horario_intervalo_1h') THEN
+  IF NOT EXISTS (SELECT 1 FROM config WHERE chave = 'horario_sem_almoco') THEN
     UPDATE config SET valor = jsonb_set(valor, '{periodos_horario}', (
       SELECT COALESCE(jsonb_agg(
         CASE WHEN p->>'desde' = '2026-12-21' THEN
-          p || CASE WHEN p->'A' = '["10:00","17:12"]'::jsonb THEN '{"A":["10:00","18:12"]}'::jsonb ELSE '{}'::jsonb END
-            || CASE WHEN p->'B' = '["14:48","22:00"]'::jsonb THEN '{"B":["13:48","22:00"]}'::jsonb ELSE '{}'::jsonb END
-            || jsonb_build_object('motivo', motivo)
+          (CASE WHEN p->>'motivo' LIKE 'Pela CLT (art. 71)%' THEN p - 'motivo' ELSE p END)
+            || CASE WHEN p->'A' = '["10:00","18:12"]'::jsonb THEN '{"A":["10:00","17:12"]}'::jsonb ELSE '{}'::jsonb END
+            || CASE WHEN p->'B' = '["13:48","22:00"]'::jsonb THEN '{"B":["14:48","22:00"]}'::jsonb ELSE '{}'::jsonb END
         ELSE p END ORDER BY ord), '[]'::jsonb)
       FROM jsonb_array_elements(valor->'periodos_horario') WITH ORDINALITY AS x(p, ord)))
     WHERE chave = 'escala' AND jsonb_typeof(valor->'periodos_horario') = 'array';
-    INSERT INTO config (chave, valor) VALUES ('horario_intervalo_1h', '{"aplicado":true}');
+    INSERT INTO config (chave, valor) VALUES ('horario_sem_almoco', '{"aplicado":true}');
   END IF;
 END $$;
 
