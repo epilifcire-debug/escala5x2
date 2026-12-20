@@ -356,7 +356,7 @@ function avisoMudanca() {
   const d = fromIso(p.desde), ja = iso(hoje()) >= p.desde;
   const quando = `${WDL[d.getDay()]}, ${d.getDate()}/${String(d.getMonth() + 1).padStart(2, '0')}`;
   const turmas = ['A', 'B'].filter((t) => p[t]).map((t) => `turma ${t} das <span class="mono">${p[t][0]}</span> às <span class="mono">${p[t][1]}</span>`).join(' e ');
-  return `<div class="aviso" role="note">${svg('cal')}<p>${ja ? `Desde ${quando}, a escala é 5x2` : `A partir de ${quando}, a escala passa a ser 5x2`}: ${turmas}.</p></div>`;
+  return `<div class="aviso" role="note">${svg('cal')}<p>${ja ? `Desde ${quando}, a escala é 5x2` : `A partir de ${quando}, a escala passa a ser 5x2`}: ${turmas}.${p.motivo ? `<span class="aviso-mot">${esc(p.motivo)}</span>` : ''}</p></div>`;
 }
 const hTurma = (t) => H()[t].join('–');
 /* Horário de uma turma num período (semana ou mês da tela). Se mudou no meio, mostra o antigo até a véspera e o novo a partir da data. */
@@ -826,7 +826,7 @@ function trocas() {
 function painelMudanca() {
   const t = iso(hoje()), futuras = E.periodos.filter((p) => p.desde >= t), seg = iso(addD(monday(hoje()), 7));
   const desc = (p) => ['A', 'B', 'especial', 'vespera'].filter((k) => p[k]).map((k) => `${{ A: 'Turma A', B: 'Turma B', especial: 'Domingo e feriado', vespera: '24/12 e 31/12' }[k]} <span class="mono">${p[k].join('–')}</span>`).join('<br>');
-  const lista = futuras.map((p) => `<div class="mud"><div><b>A partir de ${fmt(p.desde)}</b><span class="note">${desc(p)}</span></div><button class="btn sm ghost" type="button" data-delmud="${p.desde}">Cancelar mudança</button></div>`).join('');
+  const lista = futuras.map((p) => `<div class="mud"><div><b>A partir de ${fmt(p.desde)}</b><span class="note">${desc(p)}${p.motivo ? `<br>Motivo: ${esc(p.motivo)}` : ''}</span></div><button class="btn sm ghost" type="button" data-delmud="${p.desde}">Cancelar mudança</button></div>`).join('');
   const h = H(), ex = futuras[0] || {};
   const hrow = (k, l) => `<div class="hrow"><span class="hrow-l">${l}</span><label><span class="sr">${l}, entrada</span><input type="time" name="${k}_ini" value="${(ex[k] || h[k])[0]}"></label><span class="hrow-a" aria-hidden="true">às</span><label><span class="sr">${l}, saída</span><input type="time" name="${k}_fim" value="${(ex[k] || h[k])[1]}"></label></div>`;
   return `<form class="panel formg" id="fMud" novalidate><h2>Mudança de horário com data</h2>
@@ -834,6 +834,7 @@ function painelMudanca() {
     ${lista}
     <label>A partir de<input type="date" name="desde" min="${t}" value="${ex.desde || seg}"></label>
     <div class="hlista">${hrow('A', 'Turma A')}${hrow('B', 'Turma B')}</div>
+    <label>Motivo da mudança (opcional)<textarea name="motivo" rows="3" maxlength="400" placeholder="Aparece no aviso do app e nas folhas">${esc(ex.motivo || '')}</textarea></label>
     <p class="err" id="mudErr" role="alert"></p>
     <div><button class="btn" type="submit">Salvar mudança</button></div>
    </form>`;
@@ -1163,7 +1164,7 @@ document.addEventListener('submit', async (ev) => {
   }
   if (f.id === 'fMud') {
     ev.preventDefault();
-    const fd = new FormData(f), m = { desde: fd.get('desde') };
+    const fd = new FormData(f), m = { desde: fd.get('desde'), motivo: String(fd.get('motivo') || '') };
     for (const k of ['A', 'B']) m[k] = [fd.get(`${k}_ini`), fd.get(`${k}_fim`)];
     try { await api('PUT', '/api/config', { mudanca: m }); await recarregar(); toast(`Horário novo a partir de ${fmt(m.desde)}`); }
     catch (e) { $('#mudErr').textContent = e.message; }

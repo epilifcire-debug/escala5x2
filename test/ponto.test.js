@@ -120,7 +120,7 @@ test('folha preenchida: batidas do app, * no ajuste com justificativa, folga tra
   assert.match(h, /Dias com as quatro batidas<\/span><b class="m">1<\/b>/);
   assert.match(h, /Ajustes da gestão<\/span><b class="m">1<\/b>/);
   assert.match(h, /Dias trabalhados fora da escala<\/span><b class="m">1<\/b>/);
-  assert.match(h, /vêm das batidas no app, com a hora do servidor/);
+  assert.match(h, /Horários das batidas no app, com a hora do servidor/);
   assert.doesNotMatch(h, /undefined|NaN|null/);
   const branco = Folha.ponto(e, Object.assign({ preenchida: false, batidas, ajustes }, o));
   assert.doesNotMatch(branco, /10:00\*|Trabalhou fora|Ajustes da gestão|batidas no app/);

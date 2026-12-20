@@ -235,10 +235,10 @@ test('aviso da mudança de horário aparece no Início, no Painel e na Escala, e
   assert.match(eq, /Mudança de horário com data/);
   assert.match(eq, new RegExp(`data-delmud="${amanha}"`));
   assert.doesNotMatch(eq, /undefined|NaN/);
-  await g.ouvintes.submit({ target: formulario('fMud', { desde: amanha, A_ini: '10:00', A_fim: '17:12', B_ini: '14:48', B_fim: '22:00' }), preventDefault() {} });
+  await g.ouvintes.submit({ target: formulario('fMud', { desde: amanha, A_ini: '10:00', A_fim: '18:12', B_ini: '13:48', B_fim: '22:00', motivo: 'Intervalo de 1 hora' }), preventDefault() {} });
   const c = g.chamadas.find(([m, u]) => m === 'PUT' && u === '/api/config');
   assert.ok(c);
-  assert.deepEqual(JSON.parse(c[2]), { mudanca: { desde: amanha, A: ['10:00', '17:12'], B: ['14:48', '22:00'] } });
+  assert.deepEqual(JSON.parse(c[2]), { mudanca: { desde: amanha, motivo: 'Intervalo de 1 hora', A: ['10:00', '18:12'], B: ['13:48', '22:00'] } });
 });
 
 test('sem mudança marcada, nada de aviso', async () => {
@@ -345,4 +345,21 @@ test('v0.10.0: Ponto da equipe para a gestão: situação, ajustes registrados e
   assert.doesNotMatch(html, /undefined|NaN/);
   const eq = rodar(estado(gestor, []));
   assert.match(await eq.ir('equipe'), /name="ponto_intervalo"[^>]*value="60"/);
+});
+
+test('v0.10.0: motivo da mudança de horário aparece no aviso e nas folhas; Equipe guarda o motivo', async () => {
+  const { novosHorarios } = require('../lib/config');
+  const motivo = 'Pela CLT, intervalo de no mínimo 1 hora acima de 6 horas.';
+  const a = { horarios: Escala.CONFIG_PADRAO.horarios, periodos_horario: [{ desde: '2026-12-21', A: ['10:00', '18:12'], B: ['13:48', '22:00'], motivo }] };
+  assert.equal(novosHorarios(a, { mudanca: { desde: '2026-12-21', A: ['10:00', '18:12'], B: ['13:48', '22:00'] } }, '2026-12-20').config.periodos_horario[0].motivo, motivo);
+  assert.equal(novosHorarios(a, { mudanca: { desde: '2026-12-21', A: ['10:00', '18:12'], motivo: '' } }, '2026-12-20').config.periodos_horario[0].motivo, undefined);
+  const est = estado(gestor, []);
+  est.config.periodos_horario = [{ desde: Escala.iso(Escala.addD(new Date(), 1)), A: ['10:00', '18:12'], B: ['13:48', '22:00'], motivo: 'Motivo <x>' }];
+  const g = rodar(est);
+  assert.match(await g.ir('inicio'), /<span class="aviso-mot">Motivo &lt;x&gt;<\/span>/);
+  assert.match(await g.ir('equipe'), /Motivo: Motivo &lt;x&gt;/);
+  const E = Escala.criar({ config: Object.assign({}, Escala.CONFIG_PADRAO, { folgas_inicio: '2026-12', periodos_horario: [{ desde: '2026-12-21', A: ['10:00', '18:12'], B: ['13:48', '22:00'], motivo }] }), funcionarios: FUNCS, folgas: [], feriados: [], vesperas: [], ajustes: [], escolhas: [] });
+  const o = { ano: 2026, mes: 11, agora: new Date(2026, 11, 20), versao: 'v0.10.0' };
+  assert.match(Folha.montar(E, o), /turma A das <span class="m">10:00<\/span> às <span class="m">18:12<\/span>.*<span class="fl-mot">Pela CLT/s);
+  assert.match(Folha.ponto(E, { ...o, ids: ['2'] }), /Horário novo a partir de 21\/12:<\/b> turma A das <span class="m">10:00<\/span> às <span class="m">18:12<\/span>\. Pela CLT/);
 });
