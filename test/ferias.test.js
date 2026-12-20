@@ -109,7 +109,7 @@ test('folha de ponto: uma página por pessoa, 31 dias, colunas de ponto e explic
   assert.equal((h.match(/<th class="d"><span class="m">/g) || []).length, 31 * 4);
   assert.match(h, /Saída<\/th><th class="he" colspan="2">Hora extra<\/th><th class="ob" rowspan="2">Observações/);
   assert.match(h, /<th class="he">Início<\/th><th class="he">Fim<\/th>/);
-  assert.match(h, /Total de horas extras no mês/);
+  assert.doesNotMatch(h, /Total de horas extras/);
   // Folga deixa a hora extra aberta (se chamarem para trabalhar); férias fecham a linha inteira.
   assert.match(h, /<td class="fx" colspan="4">Folga referente à escala 5x2<\/td><td class="he"><\/td><td class="he"><\/td><td class="ob"><\/td>/);
   assert.match(h, /As folgas desta folha são referentes à escala 5x2\./);
