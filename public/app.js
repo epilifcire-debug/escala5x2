@@ -627,7 +627,7 @@ function painelFerias() {
     let nInt = 0;
     for (let d = fromIso(r.inicio); iso(d) <= r.fim; d = addD(d, 1)) {
       for (const [id, tu] of E.coberturaFerias(d)) if (tu === f.turma) cob.set(id, (cob.get(id) || 0) + 1);
-      if (im && works(E.status(im.id, d)) && E.intermediario(im.id, d)) nInt++;
+      if (im && works(E.status(im.id, d)) && E.intermediario(im.id, d) && !E.cobre(im.id, d)) nInt++;
       if (E.cobertura(d).baixa) baixos.push(d);
     }
     const partes = [];
@@ -648,7 +648,7 @@ function painelFerias() {
     <div class="fer-datas"><label>Primeiro dia<input type="date" name="inicio" min="${t}" required></label><label>Último dia<input type="date" name="fim" min="${t}" required></label></div>
     <label>Quem faz o horário intermediário<select name="intermediario_id"><option value="">Escolha quem faz</option>${ativos().map((f) => `<option value="${f.id}">${esc(f.nome)}, turma ${f.turma}</option>`).join('')}<option value="0">Ninguém</option></select></label>
     <div class="hrow fer-int"><span class="hrow-l">Horário intermediário, das</span><label><span class="sr">Entrada</span><input type="time" name="inter_ini" value="13:00"></label><span class="hrow-a" aria-hidden="true">às</span><label><span class="sr">Saída</span><input type="time" name="inter_fim" value="20:12"></label></div>
-    <p class="note">Quem faz o intermediário é da outra turma e fica nesse horário de segunda a sábado enquanto durarem as férias. Domingo, feriado e véspera seguem o horário próprio, e a folga dela não muda.</p>
+    <p class="note">Quem faz o intermediário é da outra turma e fica nesse horário de segunda a sábado enquanto durarem as férias. No dia em que a turma de quem saiu fica sem ninguém, ela faz o horário dessa turma. Domingo, feriado e véspera seguem o horário próprio, e a folga dela não muda.</p>
     <p class="err" id="ferErr" role="alert"></p>
     <div><button class="btn" type="submit">Lançar férias</button></div>
    </form>`;
