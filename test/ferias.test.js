@@ -116,6 +116,9 @@ test('folha de ponto: uma página por pessoa, 31 dias, colunas de ponto e explic
   assert.match(h, /Folga referente à escala 5x2/);
   assert.match(h, /Folga \(domingo\) referente à escala 5x2/);
   assert.match(h, /Assinatura do funcionário/);
+  // Cabeçalho só com a logo e "Folha de ponto" (sem o nome do app).
+  assert.match(h, /<b class="pt-tit">Folha de ponto<\/b><\/div><\/div>/);
+  assert.doesNotMatch(h, /<span>Escala 5x2<\/span>/);
   assert.match(h, /by: efcsys <span class="m">v0\.9\.0<\/span>/);
   assert.doesNotMatch(h, /undefined|NaN|null|Shirley <b>/);
 });
