@@ -174,7 +174,8 @@ test('intermediário na folha de ponto e na folha do mês', () => {
   const e = E([RAFAEL_INT]);
   const h = ponto(e, { ids: [4] });
   assert.match(h, /13:00–20:12<\/span><span class="nt">intermediário/);
-  assert.match(h, /Dias no horário intermediário<\/span><b class="m">\d+</);
+  assert.match(h, /Dias no horário intermediário<\/span><b class="m">12</);
+  assert.match(h, /Dias cobrindo a outra turma<\/span><b class="m">3</);
   assert.match(h, /trabalha das 13:00 às 20:12, entre as duas turmas, por causa das férias de Rafael/);
   assert.match(h, /<th class="ob" rowspan="2">Observações/);
   const m = Folha.montar(e, { ano: 2027, mes: 0, agora, versao: 'v0.9.1' });
