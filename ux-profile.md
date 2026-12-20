@@ -57,3 +57,8 @@ Ler antes de qualquer mudança de layout, cor, tipografia ou texto de interface.
 - Usuários: papel e usuário em frase, sem pills. Conta: bloco com nome, papel e Sair, e a assinatura com a versão (alcance no celular).
 - Login: layout mantido; a transição em onda para o painel não foi mexida.
 - Conferido em 375px e 1280px, claro e escuro.
+
+## v0.9.0 (20/12/2026)
+- Férias no quadro: célula `Fé` com fundo `--acsoft` (não usa as listras, que são da folga). Cobertura: `T` com a letra da turma em cima.
+- Folha de ponto no mesmo estilo da folha do mês (A4 em pé, Plex Sans e Plex Mono, listras finas na folga), uma página por pessoa.
+- Botão "Folha de ponto" ao lado de Imprimir, com a mesma largura fixa; no celular os dois dividem a linha.

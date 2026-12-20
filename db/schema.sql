@@ -95,6 +95,22 @@ CREATE TABLE IF NOT EXISTS ajustes (
   PRIMARY KEY (funcionario_id, data)
 );
 
+-- Férias (v0.9.0): período de uma pessoa, de inicio até fim (os dois inclusive). Nesses dias ela sai da escala.
+-- cobrir: no dia em que a turma dela fica sem ninguém, alguém da outra turma faz o horário dessa turma.
+-- Só acrescenta: nada do que já estava gravado muda, e apagar o período devolve a escala como era.
+CREATE TABLE IF NOT EXISTS ferias (
+  id SERIAL PRIMARY KEY,
+  funcionario_id INT NOT NULL REFERENCES funcionarios(id) ON DELETE CASCADE,
+  inicio DATE NOT NULL,
+  fim DATE NOT NULL,
+  cobrir BOOLEAN NOT NULL DEFAULT TRUE,
+  obs TEXT,
+  criado_por INT,
+  criado_em TIMESTAMPTZ NOT NULL DEFAULT now(),
+  CHECK (fim >= inicio)
+);
+CREATE INDEX IF NOT EXISTS ferias_func_idx ON ferias (funcionario_id, inicio);
+
 CREATE TABLE IF NOT EXISTS trocas (
   id SERIAL PRIMARY KEY,
   tipo TEXT NOT NULL CHECK (tipo IN ('folga','domingo','horario')),

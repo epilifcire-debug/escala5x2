@@ -272,3 +272,24 @@ test('v0.8.3: troca de folga lista só quem é da outra turma', async () => {
   assert.doesNotMatch(sel, /Eric Filipe/);
   assert.match(html, /Com quem \(da outra turma\)/);
 });
+
+test('v0.9.0: Escala tem Folha de ponto, Equipe tem o painel de férias e o quadro mostra férias e cobertura', async () => {
+  // Férias do Rafael cobrindo a semana que vem inteira (segunda é a folga da Leilane: alguém da turma B cobre).
+  const seg = Escala.iso(Escala.addD(Escala.monday(new Date()), 7)), sab = Escala.iso(Escala.addD(Escala.fromIso(seg), 5));
+  const est = estado(gestor, FUNCS.map((f) => ({ mes: Escala.mesDe(seg), funcionario_id: f.id, dia: f.folga_fixa, origem: 'gestao' })).filter((x) => x.mes !== mesAtual));
+  est.ferias = [{ id: 9, funcionario_id: 2, inicio: seg, fim: sab, cobrir: true }];
+  const g = rodar(est);
+  assert.match(await g.ir('escala'), /data-act="ponto"/);
+  const eq = await g.ir('equipe');
+  assert.match(eq, /id="fFerias"/);
+  assert.match(eq, /Rafael, de /);
+  assert.match(eq, /data-delferias="9"/);
+  assert.match(eq, /cobre <span class="mono">1<\/span> dia no horário da turma A/);
+  assert.match(eq, /<td class="V"[^>]*>Fé<\/td>/);
+  assert.match(eq, /<sup class="cob">A<\/sup>/);
+  assert.doesNotMatch(eq, /undefined|NaN/);
+  assert.match(await g.ir('inicio'), /Rafael sai de férias em/);
+  // Funcionário também imprime a folha de ponto dele.
+  const l = rodar(estado(leilane, []));
+  assert.match(await l.ir('escala'), /data-act="ponto"/);
+});

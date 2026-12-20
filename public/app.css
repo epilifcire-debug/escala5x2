@@ -280,6 +280,42 @@ animation:painel-entra .9s cubic-bezier(.65,0,.35,1) both}
 .fl-herda{display:block;margin-top:.6mm;font-size:7pt;color:#444}
 .fl-pe{display:flex;justify-content:space-between;margin-top:2.5mm;padding-top:1.5mm;border-top:.2mm solid #9aa3ad;font-size:7pt;color:#444}
 .fl .vz{padding:6mm 0;color:#444}
+.fl-tab td.v{font-family:"IBM Plex Sans",system-ui,sans-serif;font-weight:600;background:#e9eef6}
+.fl-tab td.c{text-decoration:underline dotted;text-underline-offset:.6mm}
+/* Folha de ponto (v0.9.0): uma página A4 por funcionário. */
+.fl.pt{break-after:page;page-break-after:always}
+.fl.pt:last-child{break-after:auto;page-break-after:auto}
+.pt-id{display:grid;grid-template-columns:1.5fr 1.6fr 1fr 1.3fr;gap:1mm 4mm;margin-bottom:2.5mm}
+.pt-id>div{display:grid;gap:.3mm;border-bottom:.2mm solid #9aa3ad;padding-bottom:1mm}
+.pt-id span{font-size:6.8pt;color:#555;text-transform:uppercase;letter-spacing:.06em}
+.pt-id b{font-weight:600;font-size:9pt}
+.pt-id b span{font-size:inherit;color:inherit;text-transform:none;letter-spacing:0}
+.pt-id .pt-nome b{font-size:10.5pt}
+.pt-id>div:nth-child(5){grid-column:1/-1}
+.pt-tab{width:100%;border-collapse:collapse;table-layout:fixed}
+.pt-tab col.cd{width:14mm}.pt-tab col.cp{width:44mm}.pt-tab col.ch{width:21mm}.pt-tab col.ca{width:auto}
+.pt-tab th,.pt-tab td{border:.2mm solid #9aa3ad;padding:.4mm 1.2mm;height:5.55mm;vertical-align:middle;overflow:hidden}
+.pt-tab thead th{background:#e6e9ee;font-weight:600;font-size:7.3pt;text-align:center;height:auto;padding:1mm .8mm;line-height:1.15}
+.pt-tab thead th.d,.pt-tab thead th.pv{text-align:left}
+.pt-tab tbody th.d{text-align:left;font-weight:500;white-space:nowrap}
+.pt-tab td.pv{font-size:8pt;line-height:1.1;white-space:nowrap;text-overflow:ellipsis}
+.pt-tab td.pv .m{font-weight:600}
+.pt-tab td.pv .nt{display:inline;margin-left:1.2mm;font-size:6.6pt;color:#444}
+.pt-tab td.fx{text-align:center;font-size:7.6pt;color:#333;font-style:italic;background:repeating-linear-gradient(135deg,#d9dde3 0 .25mm,#fff .25mm 1.6mm)}
+.pt-tab tr.ferias td.fx{background:#e9eef6;font-style:normal;font-weight:600;letter-spacing:.04em}
+.pt-tab tr.fechado td.fx{background:#d4d8de;font-style:normal}
+.pt-tab tr.vaga td.pv b{font-weight:600}
+.pt-tab tr.seg>*{border-top:2px solid #333}
+.pt-tab tr.dom>th{background:#eef0f3;font-weight:700}
+.pt-tab tbody tr{break-inside:avoid}
+.pt-res{display:grid;grid-template-columns:64mm 1fr;gap:5mm;margin-top:2.5mm}
+.pt-res h3{font-size:7.5pt;text-transform:uppercase;letter-spacing:.06em;color:#444;margin:0 0 .8mm;font-weight:600}
+.pt-tot>div{display:flex;justify-content:space-between;gap:2mm;border-bottom:.2mm dotted #9aa3ad;padding:.25mm 0;font-size:7.6pt}
+.pt-exp{border:.3mm solid #333;padding:1.6mm 2.2mm}
+.pt-exp p{margin:0 0 .8mm;font-size:7.4pt;line-height:1.3}.pt-exp p:last-child{margin:0;color:#444}
+.pt-ass{display:grid;grid-template-columns:1fr 1fr;gap:12mm;margin-top:8mm}
+.pt-ass div{font-size:7.5pt;color:#444;text-align:center}
+.pt-ass span{display:block;border-top:.3mm solid #111;margin-bottom:1mm}
 /* aviso da mudança de horário (v0.7.5) */
 .aviso{display:flex;gap:10px;align-items:flex-start;margin:0 0 16px;padding:12px 14px;border:1px solid var(--ac);border-radius:12px;background:var(--acsoft);color:var(--ink)}
 .aviso svg.i{color:var(--ac);margin-top:2px}
@@ -314,7 +350,7 @@ animation:painel-entra .9s cubic-bezier(.65,0,.35,1) both}
 .hrow-l{font-size:14px;font-weight:500}.hrow-a{font-size:13px;color:var(--mut)}
 .hrow label{display:block}.hrow input{min-height:40px;padding:0 8px;font-family:"IBM Plex Mono",ui-monospace,monospace;font-size:15px}
 .mud{display:flex;justify-content:space-between;gap:12px;align-items:center;padding:10px 12px;border:1px solid var(--line);border-left:3px solid var(--ac);border-radius:10px;background:var(--sf2)}
-.mud b{display:block;font-size:14px}.mud .note{display:block;line-height:1.5}
+.mud b{display:block;font-size:14px}.mud .btn{white-space:nowrap}.mud .note{display:block;line-height:1.5}
 @media(max-width:560px){
  .pess{grid-template-columns:minmax(0,1fr) auto;row-gap:8px}
  .pess .seg3{grid-column:1/-1;grid-row:2;justify-self:start}
@@ -355,3 +391,12 @@ animation:painel-entra .9s cubic-bezier(.65,0,.35,1) both}
 .btn.imp{width:12.5em;justify-content:flex-start;overflow:hidden;white-space:nowrap}
 .btn.imp span{overflow:hidden;text-overflow:ellipsis}
 @media(max-width:860px){.esc-ctl{justify-content:flex-start;width:100%}.btn.imp{order:3}}
+@media(max-width:560px){.esc-ctl .btn.imp{flex:1 1 0;width:auto}}
+/* Férias e cobertura (v0.9.0) */
+.board td.V{background:var(--acsoft);color:var(--ink);font-weight:500}
+.board td sup.cob{font-size:10px;margin-left:1px;color:var(--mut);font-weight:600}
+.day.V{background-color:var(--acsoft);border-color:transparent}
+.day.V .cod,.day.V .st{color:var(--ink)}
+.fer-datas{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.mud.fer{border-left-color:var(--a)}
+@media(max-width:560px){.fer-datas{grid-template-columns:1fr}}
