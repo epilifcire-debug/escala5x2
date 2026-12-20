@@ -631,9 +631,10 @@ function painelFerias() {
       if (E.cobertura(d).baixa) baixos.push(d);
     }
     const partes = [];
-    if (im) partes.push(`${esc(first(im.nome))} faz o horário intermediário, das <span class="mono">${r.inter[0]}</span> às <span class="mono">${r.inter[1]}</span>, em <span class="mono">${nInt}</span> ${nInt === 1 ? 'dia' : 'dias'} de segunda a sábado.`);
+    if (im && r.inter) partes.push(`${esc(first(im.nome))} faz o horário intermediário, das <span class="mono">${r.inter[0]}</span> às <span class="mono">${r.inter[1]}</span>, em <span class="mono">${nInt}</span> ${nInt === 1 ? 'dia' : 'dias'} de segunda a sábado.`);
     if (cob.size) partes.push(`Nos dias em que a turma ${f.turma} fica sem ninguém, ${[...cob].map(([id, n]) => `${esc(first(func(id).nome))} cobre <span class="mono">${n}</span> ${n > 1 ? 'dias' : 'dia'}`).join(' e ')} no horário da turma ${f.turma}.`);
-    else if (!im) partes.push(`Sem horário intermediário: ninguém da turma ${outra} muda de horário.`);
+    else if (!im) partes.push(`Sem substituto: ninguém da turma ${outra} muda de horário.`);
+    if (im && !r.inter) partes.push(`Nos outros dias ${esc(first(im.nome))} fica no horário da turma ${im.turma}.`);
     if (baixos.length) partes.push(`Ainda com gente de menos: ${baixos.slice(0, 6).map((d) => `<span class="mono">${fmtCurto(d)}</span>${d.getDay() === 0 ? ' (domingo)' : ''}`).join(', ')}${baixos.length > 6 ? ` e mais ${baixos.length - 6}` : ''}.`);
     return partes.join(' ');
   };
@@ -642,13 +643,14 @@ function painelFerias() {
     return `<div class="mud fer"><div><b>${esc(f.nome)}, de ${fmt(r.inicio)} a ${fmt(r.fim)}</b><span class="note"><span class="mono">${nDias(r.inicio, r.fim)}</span> dias${agora ? ', em andamento' : passou ? ', já terminou' : ''}. ${passou ? '' : efeito(r)}</span></div>${passou ? '' : `<button class="btn sm ghost" type="button" data-delferias="${r.id}" data-nome="${esc(first(f.nome))}">Tirar férias</button>`}</div>`;
   };
   return `<form class="panel formg" id="fFerias" novalidate><h2>Férias</h2>
-    <p class="note">Nos dias de férias a pessoa sai da escala, da folha impressa e da folha de ponto. As folgas dos outros continuam uma por dia, e uma pessoa da outra turma faz o horário intermediário. Tirar as férias devolve a escala como era.</p>
+    <p class="note">Nos dias de férias a pessoa sai da escala, da folha impressa e da folha de ponto. As folgas dos outros continuam uma por dia, e uma pessoa da outra turma substitui quem ficou na turma no dia da folga. Tirar as férias devolve a escala como era.</p>
     ${lista.map(linha).join('')}
     <label>Funcionário<select name="funcionario_id" required><option value="">Escolha</option>${ativos().map((f) => `<option value="${f.id}">${esc(f.nome)}, turma ${f.turma}</option>`).join('')}</select></label>
     <div class="fer-datas"><label>Primeiro dia<input type="date" name="inicio" min="${t}" required></label><label>Último dia<input type="date" name="fim" min="${t}" required></label></div>
-    <label>Quem faz o horário intermediário<select name="intermediario_id"><option value="">Escolha quem faz</option>${ativos().map((f) => `<option value="${f.id}">${esc(f.nome)}, turma ${f.turma}</option>`).join('')}<option value="0">Ninguém</option></select></label>
+    <label>Quem substitui na folga de quem ficou na turma<select name="intermediario_id"><option value="">Escolha quem substitui</option>${ativos().map((f) => `<option value="${f.id}">${esc(f.nome)}, turma ${f.turma}</option>`).join('')}<option value="0">Ninguém</option></select></label>
+    <label class="check"><input type="checkbox" name="inter"><span><b>Horário intermediário nos outros dias</b><span class="note" style="display:block">Deixe desmarcado para a pessoa ficar no horário da turma dela fora do dia da folga.</span></span></label>
     <div class="hrow fer-int"><span class="hrow-l">Horário intermediário, das</span><label><span class="sr">Entrada</span><input type="time" name="inter_ini" value="13:00"></label><span class="hrow-a" aria-hidden="true">às</span><label><span class="sr">Saída</span><input type="time" name="inter_fim" value="20:12"></label></div>
-    <p class="note">Quem faz o intermediário é da outra turma e fica nesse horário de segunda a sábado enquanto durarem as férias. No dia em que a turma de quem saiu fica sem ninguém, ela faz o horário dessa turma. Domingo, feriado e véspera seguem o horário próprio, e a folga dela não muda.</p>
+    <p class="note">Quem substitui é da outra turma. No dia em que a turma de quem saiu fica sem ninguém (a folga de quem ficou), faz o horário dessa turma. Domingo, feriado e véspera seguem o horário próprio, e a folga dela não muda.</p>
     <p class="err" id="ferErr" role="alert"></p>
     <div><button class="btn" type="submit">Lançar férias</button></div>
    </form>`;
@@ -906,10 +908,10 @@ document.addEventListener('submit', async (ev) => {
   if (f.id === 'fFerias') {
     ev.preventDefault();
     const fd = new FormData(f), iv = fd.get('intermediario_id');
-    const b = { funcionario_id: Number(fd.get('funcionario_id')), inicio: fd.get('inicio'), fim: fd.get('fim'), intermediario_id: iv && iv !== '0' ? Number(iv) : null, inter_ini: fd.get('inter_ini'), inter_fim: fd.get('inter_fim') };
+    const b = { funcionario_id: Number(fd.get('funcionario_id')), inicio: fd.get('inicio'), fim: fd.get('fim'), intermediario_id: iv && iv !== '0' ? Number(iv) : null, inter: fd.get('inter') === 'on', inter_ini: fd.get('inter_ini'), inter_fim: fd.get('inter_fim') };
     if (!b.funcionario_id) { $('#ferErr').textContent = 'Escolha o funcionário.'; return; }
-    if (!iv) { $('#ferErr').textContent = 'Escolha quem faz o horário intermediário, ou Ninguém.'; return; }
-    if (b.intermediario_id && func(b.intermediario_id).turma === func(b.funcionario_id).turma) { $('#ferErr').textContent = 'O horário intermediário é feito por alguém da outra turma.'; return; }
+    if (!iv) { $('#ferErr').textContent = 'Escolha quem substitui na folga, ou Ninguém.'; return; }
+    if (b.intermediario_id && func(b.intermediario_id).turma === func(b.funcionario_id).turma) { $('#ferErr').textContent = 'Quem substitui é alguém da outra turma.'; return; }
     if (!b.inicio || !b.fim) { $('#ferErr').textContent = 'Informe o primeiro e o último dia.'; return; }
     try { const r = await api('POST', '/api/ferias', b); await recarregar(); toast(`Férias de ${first(func(b.funcionario_id).nome)} lançadas: ${r.dias} dias`); }
     catch (e) { $('#ferErr').textContent = e.message; }

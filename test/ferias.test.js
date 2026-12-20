@@ -187,3 +187,20 @@ test('intermediário na folha de ponto e na folha do mês', () => {
   assert.match(m, /com Shirley no horário intermediário/);
   assert.doesNotMatch(m + h, /undefined|NaN|null/);
 });
+
+test('só substituta na folga (sem intermediário): Shirley faz a turma A na segunda e fica no horário dela nos outros dias', () => {
+  const e = E([Object.assign({}, RAFAEL_INT, { inter_ini: null, inter_fim: null })]);
+  assert.deepEqual(e.horario(4, '2027-01-11'), ['10:00', '17:12']);   // segunda, folga da Leilane
+  assert.deepEqual(e.horario(4, '2027-01-18'), ['10:00', '17:12']);
+  assert.deepEqual(e.horario(4, '2027-01-12'), ['14:48', '22:00']);   // terça: horário da turma B
+  assert.deepEqual(e.horario(3, '2027-01-11'), ['14:48', '22:00']);   // Eric sempre no dele
+  assert.equal(e.intermediario(4, '2027-01-12'), null);
+  assert.equal(e.cobertura(D('2027-01-11')).baixa, false);
+  const h = ponto(e, { ids: [4] });
+  assert.match(h, /Dias cobrindo a outra turma<\/span><b class="m">3</);
+  assert.doesNotMatch(h, /intermediário/);
+  const m = Folha.montar(e, { ano: 2027, mes: 0, agora, versao: 'v0.9.1' });
+  assert.match(m, /Shirley substitui na folga de quem ficou na turma/);
+  assert.match(m, /com Shirley substituindo na folga da turma A/);
+  assert.doesNotMatch(m, /\(I\)|undefined|NaN/);
+});
