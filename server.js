@@ -191,7 +191,7 @@ const CARREGAR_SQL = [
   "SELECT funcionario_id, to_char(data,'YYYY-MM-DD') AS data, status, ini, fim FROM ajustes",
   "SELECT funcionario_id, to_char(data,'YYYY-MM-DD') AS data, vai FROM feriado_escolhas",
   'SELECT mes, funcionario_id, dia, origem FROM folgas_mes ORDER BY mes, dia',
-  "SELECT id, funcionario_id, to_char(inicio,'YYYY-MM-DD') AS inicio, to_char(fim,'YYYY-MM-DD') AS fim, cobrir, obs FROM ferias ORDER BY inicio, id"
+  "SELECT id, funcionario_id, to_char(inicio,'YYYY-MM-DD') AS inicio, to_char(fim,'YYYY-MM-DD') AS fim, cobrir, obs, intermediario_id, inter_ini, inter_fim FROM ferias ORDER BY inicio, id"
 ];
 async function carregar(qq = q) {
   // Com o pool, as leituras vão juntas. Dentro de uma transação (um client só), uma de cada vez:
@@ -463,14 +463,25 @@ app.post('/api/ferias', gestao, async (req, res, next) => {
     const dias = Math.round((Escala.fromIso(fim) - Escala.fromIso(inicio)) / 864e5) + 1;
     if (dias > FERIAS_MAX_DIAS) return res.status(400).json({ erro: `Lance no máximo ${FERIAS_MAX_DIAS} dias por vez. Para mais, lance outro período.` });
     if (fim < hojeBR()) return res.status(400).json({ erro: 'Essas férias já terminaram. Lance de hoje em diante.' });
+    const iid = b.intermediario_id ? Number(b.intermediario_id) : null;
+    const ii = String(b.inter_ini || '13:00'), ifm = String(b.inter_fim || '20:12');
+    if (iid !== null && (!Number.isInteger(iid) || iid <= 0 || iid === fid)) return res.status(400).json({ erro: 'Escolha quem faz o horário intermediário.' });
+    if (iid !== null && (!Escala.isHora(ii) || !Escala.isHora(ifm) || ii >= ifm)) return res.status(400).json({ erro: 'Confira a entrada e a saída do horário intermediário.' });
     const r = await comTravaFolgas(async (cq) => {
       const f = (await cq('SELECT id, nome, ativo FROM funcionarios WHERE id=$1', [fid])).rows[0];
       if (!f || !f.ativo) return { erro: 'Esse funcionário não está na escala.', status: 404 };
+      if (iid !== null) {
+        const im = (await cq('SELECT turma, ativo FROM funcionarios WHERE id=$1', [iid])).rows[0];
+        const eu = (await cq('SELECT turma FROM funcionarios WHERE id=$1', [fid])).rows[0];
+        if (!im || !im.ativo) return { erro: 'Quem faz o horário intermediário precisa estar na escala.', status: 400 };
+        if (im.turma === eu.turma) return { erro: 'O horário intermediário é feito por alguém da outra turma.', status: 400 };
+      }
       const choca = (await cq(`SELECT to_char(inicio,'DD/MM') AS i, to_char(fim,'DD/MM') AS f FROM ferias
         WHERE funcionario_id=$1 AND inicio <= $3::date AND fim >= $2::date LIMIT 1`, [fid, inicio, fim])).rows[0];
       if (choca) return { erro: `${String(f.nome).split(' ')[0]} já tem férias de ${choca.i} a ${choca.f}. Tire esse período antes ou escolha outras datas.`, status: 409 };
-      const { rows } = await cq('INSERT INTO ferias (funcionario_id, inicio, fim, cobrir, obs, criado_por) VALUES ($1,$2,$3,$4,$5,$6) RETURNING id',
-        [fid, inicio, fim, b.cobrir !== false, String(b.obs || '').trim().slice(0, 200) || null, req.u.id]);
+      const { rows } = await cq(`INSERT INTO ferias (funcionario_id, inicio, fim, cobrir, obs, criado_por, intermediario_id, inter_ini, inter_fim)
+        VALUES ($1,$2,$3,FALSE,$4,$5,$6,$7,$8) RETURNING id`,
+        [fid, inicio, fim, String(b.obs || '').trim().slice(0, 200) || null, req.u.id, iid, iid ? ii : null, iid ? ifm : null]);
       return { ok: true, id: rows[0].id, dias };
     });
     if (r.erro) return res.status(r.status).json({ erro: r.erro });

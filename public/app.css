@@ -403,3 +403,4 @@ animation:painel-entra .9s cubic-bezier(.65,0,.35,1) both}
 .fer-datas{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 .mud.fer{border-left-color:var(--a)}
 @media(max-width:560px){.fer-datas{grid-template-columns:1fr}}
+.fer-int{border:1px solid var(--line);border-radius:10px}

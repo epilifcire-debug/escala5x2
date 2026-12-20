@@ -148,3 +148,34 @@ test('folha do mês mostra férias na célula e o bloco Férias no mês', () => 
   assert.match(h, /Eric cobre a turma A/);
   assert.match(h, /<td class="t c">10:00–17:12 \(A\)<\/td>/);
 });
+
+/* v0.9.1: horário intermediário (regra da gestão: nas férias, Shirley faz 13:00–20:12, Eric fica no horário dele). */
+const RAFAEL_INT = { id: 8, funcionario_id: 2, inicio: '2027-01-11', fim: '2027-01-30', cobrir: false, intermediario_id: 4, inter_ini: '13:00', inter_fim: '20:12' };
+
+test('intermediário: Shirley 13:00–20:12 de segunda a sábado nas férias, Eric no horário dele', () => {
+  const e = E([RAFAEL_INT]);
+  assert.deepEqual(e.horario(4, '2027-01-11'), ['13:00', '20:12']);
+  assert.deepEqual(e.horario(4, '2027-01-16'), ['13:00', '20:12']);   // sábado
+  assert.deepEqual(e.horario(3, '2027-01-11'), ['14:48', '22:00']);
+  assert.deepEqual(e.horario(4, '2027-01-08'), ['14:48', '22:00']);   // antes das férias
+  assert.deepEqual(e.horario(4, '2027-02-01'), ['14:48', '22:00']);   // depois
+  assert.equal(e.status(4, '2027-01-14'), 'F');                          // a folga dela (quinta) não muda
+  assert.deepEqual(e.horario(4, '2027-01-17'), ['14:00', '20:00']);   // domingo extra da turma B: horário de domingo
+  assert.equal(e.intermediario(4, '2027-01-20'), null);                  // feriado aberto: horário de feriado
+  assert.deepEqual([...e.coberturaFerias(D('2027-01-11'))], []);       // sem o revezamento antigo
+  assert.deepEqual(e.horario(1, '2027-01-12'), ['10:00', '17:12']);
+});
+
+test('intermediário na folha de ponto e na folha do mês', () => {
+  const e = E([RAFAEL_INT]);
+  const h = ponto(e, { ids: [4] });
+  assert.match(h, /13:00–20:12<\/span><span class="nt">intermediário/);
+  assert.match(h, /Dias no horário intermediário<\/span><b class="m">\d+</);
+  assert.match(h, /trabalha das 13:00 às 20:12, entre as duas turmas, por causa das férias de Rafael/);
+  assert.match(h, /<th class="ob" rowspan="2">Observações/);
+  const m = Folha.montar(e, { ano: 2027, mes: 0, agora, versao: 'v0.9.1' });
+  assert.match(m, /<td class="t c">13:00–20:12 \(int\.\)<\/td>/);
+  assert.match(m, /Shirley no horário intermediário, <span class="m">13:00–20:12/);
+  assert.match(m, /com Shirley no horário intermediário/);
+  assert.doesNotMatch(m + h, /undefined|NaN|null/);
+});

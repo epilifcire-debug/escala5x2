@@ -110,6 +110,10 @@ CREATE TABLE IF NOT EXISTS ferias (
   CHECK (fim >= inicio)
 );
 CREATE INDEX IF NOT EXISTS ferias_func_idx ON ferias (funcionario_id, inicio);
+-- v0.9.1: horário intermediário durante as férias (uma pessoa da outra turma, padrão 13:00–20:12). Só acrescenta colunas.
+ALTER TABLE ferias ADD COLUMN IF NOT EXISTS intermediario_id INT REFERENCES funcionarios(id) ON DELETE SET NULL;
+ALTER TABLE ferias ADD COLUMN IF NOT EXISTS inter_ini TEXT;
+ALTER TABLE ferias ADD COLUMN IF NOT EXISTS inter_fim TEXT;
 
 CREATE TABLE IF NOT EXISTS trocas (
   id SERIAL PRIMARY KEY,

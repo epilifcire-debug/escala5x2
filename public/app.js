@@ -278,6 +278,7 @@ function entrarComOnda() {
 function rotulo(s, d, id) {
   if (s === 'V') return 'Férias';
   if (s === 'T' && id !== undefined && E.cobre(id, d)) return `Cobre a turma ${E.cobre(id, d)}`;
+  if (s === 'T' && id !== undefined && E.intermediario(id, d)) return 'Horário intermediário';
   if (s === 'T') return d.getDay() === 0 ? 'Domingo extra' : 'Trabalho';
   if (s === 'F') return d.getDay() === 0 ? 'Folga domingo' : 'Folga';
   const v = E.vesp.has(iso(d)) ? 'Véspera' : 'Feriado';
@@ -295,7 +296,7 @@ function diaInfo(id, x) {
   const { d, k, s, h, a, b, trab } = x;
   const outra = s === 'Hn' && E.vesp.has(k) && E.outraVespera(id, k);
   const fr = s === 'V' && E.feriasEm(id, k);
-  const extra = trab ? `das <span class="mono">${a}</span> às <span class="mono">${b}</span>${E.cobre(id, d) ? `, no horário da turma ${E.cobre(id, d)}` : ''}`
+  const extra = trab ? `das <span class="mono">${a}</span> às <span class="mono">${b}</span>${E.cobre(id, d) ? `, no horário da turma ${E.cobre(id, d)}` : E.intermediario(id, d) ? `, horário intermediário nas férias de ${esc(first(func(E.intermediario(id, d).funcionario_id).nome))}` : ''}`
     : fr ? `até ${fmt(fr.fim)}`
     : s === 'Hq' ? `<a href="#feriados">coloque seu nome em Folgas</a> se quiser trabalhar`
     : outra ? `você já está na véspera de <span class="mono">${outra.slice(8, 10)}/12</span>`
@@ -328,9 +329,9 @@ function board(start, days, compact) {
   const rows = ativos().map((f) => `<tr><th class="nm"><span class="dot ${f.turma}"></span> ${esc(compact ? first(f.nome) : f.nome)}</th>${ds.map((d) => {
     const s = E.status(f.id, d);
     const c = s === 'T' ? 'T' : s === 'Hy' ? 'Hy' : s === 'Hq' ? 'Hq' : s === 'V' ? 'V' : 'F';
-    const cob = s === 'T' && E.cobre(f.id, d);
+    const cob = s === 'T' && (E.cobre(f.id, d) || (E.intermediario(f.id, d) ? 'I' : ''));
     const txt = s === 'V' ? 'Fé' : s === 'X' ? '×' : s === 'T' ? (d.getDay() === 0 ? 'D' : 'T') + (cob ? `<sup class="cob">${cob}</sup>` : '') : s === 'Hy' ? 'F✓' : s === 'Hq' ? '?' : '';
-    const desc = s === 'V' ? 'férias' : s === 'X' ? 'empresa fechada' : s === 'T' ? `trabalho${cob ? `, cobre a turma ${cob}` : ''}` : s === 'Hy' ? 'feriado, trabalha' : s === 'Hq' ? 'feriado, vaga aberta' : 'folga';
+    const desc = s === 'V' ? 'férias' : s === 'X' ? 'empresa fechada' : s === 'T' ? `trabalho${cob === 'I' ? ', horário intermediário' : cob ? `, cobre a turma ${cob}` : ''}` : s === 'Hy' ? 'feriado, trabalha' : s === 'Hq' ? 'feriado, vaga aberta' : 'folga';
     const col = `${d.getDay() === 0 ? ' b-dom' : ''}${E.fer.get(iso(d)) || E.vesp.get(iso(d)) ? ' b-fer' : ''}`;
     const hr = !compact && days <= 7 && works(s) ? E.horario(f.id, d) : null;
     const lbl = `${esc(f.nome)}, ${fmt(d)}: ${desc}${hr ? `, das ${hr[0]} às ${hr[1]}` : ''}`;
@@ -468,7 +469,7 @@ function escala() {
    <div class="segc" role="group" aria-label="Período"><button data-view="semana" aria-pressed="${UI.view === 'semana'}">Semana</button><button data-view="mes" aria-pressed="${UI.view === 'mes'}">Mês</button></div>
    <div class="esc-nav"><button class="btn sm" data-nav="-1" aria-label="Anterior">‹</button><button class="btn sm" data-nav="0">Hoje</button><button class="btn sm" data-nav="1" aria-label="Próximo">›</button></div></div></div>
   ${avisoMudanca()}${board(start, days, UI.view === 'mes')}
-  <div class="legend"><span><i style="background:var(--sf)"></i><b style="color:var(--ac)">T</b> trabalho</span><span><i style="background:var(--sf)"></i><b style="color:var(--ac)">D</b> domingo extra, ${H().especial.join('–')}</span><span><i class="hatch"></i>folga, <b>×</b> empresa fechada</span><span><i style="background:var(--acsoft)"></i><b>Fé</b> férias, <b style="color:var(--ac)">T<sup>A</sup></b> cobre a turma A</span><span><i style="background:var(--warnsoft)"></i>feriado: <b>F✓</b> trabalha, <b>?</b> vaga aberta (feriados e vésperas de Natal e Ano Novo)</span><span><span class="dot A"></span> turma A, ${hTurmaEm('A', start, fimP)} <span class="dot B" style="margin-left:8px"></span> turma B, ${hTurmaEm('B', start, fimP)}</span></div>
+  <div class="legend"><span><i style="background:var(--sf)"></i><b style="color:var(--ac)">T</b> trabalho</span><span><i style="background:var(--sf)"></i><b style="color:var(--ac)">D</b> domingo extra, ${H().especial.join('–')}</span><span><i class="hatch"></i>folga, <b>×</b> empresa fechada</span><span><i style="background:var(--acsoft)"></i><b>Fé</b> férias, <b style="color:var(--ac)">T<sup>I</sup></b> horário intermediário nas férias</span><span><i style="background:var(--warnsoft)"></i>feriado: <b>F✓</b> trabalha, <b>?</b> vaga aberta (feriados e vésperas de Natal e Ano Novo)</span><span><span class="dot A"></span> turma A, ${hTurmaEm('A', start, fimP)} <span class="dot B" style="margin-left:8px"></span> turma B, ${hTurmaEm('B', start, fimP)}</span></div>
   <div class="panel" style="margin-top:20px"><h3>Como a escala gira</h3><p class="mut" style="margin-top:6px;max-width:70ch">Neste período a turma A trabalha ${hTurmaEm('A', start, fimP)} e a turma B ${hTurmaEm('B', start, fimP)}. De segunda a sábado cada pessoa trabalha 5 dias e tem uma folga de segunda a quinta, num dia só dela, para nunca faltarem duas pessoas no mesmo dia; o domingo é a segunda folga. O dia da folga vale para o mês, e a semana que vira o mês segue o mês em que começou, para ninguém ficar sem folga ou com duas na mesma semana. Cada pessoa escolhe o seu em Folgas, e quem não escolher fica com o dia do revezamento, que o sistema marca no último dia do mês anterior. Aos domingos uma turma trabalha das ${H().especial.join(' às ')} como dia extra, fora do 5x2, e a outra folga, alternando toda semana. Quem for trabalhar no feriado também faz das ${H().especial.join(' às ')}. O domingo pode ser trocado com alguém da outra turma. Nas vésperas de Natal e Ano Novo (24/12 e 31/12) quem quiser trabalhar coloca o nome, como nos feriados, e o horário é das ${H().vespera.join(' às ')}.</p></div>`);
 }
 function feriadoRow(h, mine, id) {
@@ -622,14 +623,17 @@ const nDias = (a, b) => Math.round((fromIso(b) - fromIso(a)) / 864e5) + 1;
 function painelFerias() {
   const t = iso(hoje()), lista = E.ferias.filter((r) => r.fim >= iso(addD(hoje(), -31)) && func(r.funcionario_id));
   const efeito = (r) => {
-    const f = func(r.funcionario_id), outra = f.turma === 'A' ? 'B' : 'A', cob = new Map(), baixos = [];
+    const f = func(r.funcionario_id), outra = f.turma === 'A' ? 'B' : 'A', cob = new Map(), baixos = [], im = r.intermediario_id && func(r.intermediario_id);
+    let nInt = 0;
     for (let d = fromIso(r.inicio); iso(d) <= r.fim; d = addD(d, 1)) {
       for (const [id, tu] of E.coberturaFerias(d)) if (tu === f.turma) cob.set(id, (cob.get(id) || 0) + 1);
+      if (im && works(E.status(im.id, d)) && E.intermediario(im.id, d)) nInt++;
       if (E.cobertura(d).baixa) baixos.push(d);
     }
     const partes = [];
+    if (im) partes.push(`${esc(first(im.nome))} faz o horário intermediário, das <span class="mono">${r.inter[0]}</span> às <span class="mono">${r.inter[1]}</span>, em <span class="mono">${nInt}</span> ${nInt === 1 ? 'dia' : 'dias'} de segunda a sábado.`);
     if (cob.size) partes.push(`Nos dias em que a turma ${f.turma} fica sem ninguém, ${[...cob].map(([id, n]) => `${esc(first(func(id).nome))} cobre <span class="mono">${n}</span> ${n > 1 ? 'dias' : 'dia'}`).join(' e ')} no horário da turma ${f.turma}.`);
-    else if (!r.cobrir) partes.push(`Sem cobertura: nos dias em que a turma ${f.turma} ficar sem ninguém, ninguém da turma ${outra} muda de horário.`);
+    else if (!im) partes.push(`Sem horário intermediário: ninguém da turma ${outra} muda de horário.`);
     if (baixos.length) partes.push(`Ainda com gente de menos: ${baixos.slice(0, 6).map((d) => `<span class="mono">${fmtCurto(d)}</span>${d.getDay() === 0 ? ' (domingo)' : ''}`).join(', ')}${baixos.length > 6 ? ` e mais ${baixos.length - 6}` : ''}.`);
     return partes.join(' ');
   };
@@ -638,11 +642,13 @@ function painelFerias() {
     return `<div class="mud fer"><div><b>${esc(f.nome)}, de ${fmt(r.inicio)} a ${fmt(r.fim)}</b><span class="note"><span class="mono">${nDias(r.inicio, r.fim)}</span> dias${agora ? ', em andamento' : passou ? ', já terminou' : ''}. ${passou ? '' : efeito(r)}</span></div>${passou ? '' : `<button class="btn sm ghost" type="button" data-delferias="${r.id}" data-nome="${esc(first(f.nome))}">Tirar férias</button>`}</div>`;
   };
   return `<form class="panel formg" id="fFerias" novalidate><h2>Férias</h2>
-    <p class="note">Nos dias de férias a pessoa sai da escala, da folha impressa e da folha de ponto. As folgas dos outros continuam uma por dia, e os horários se ajustam. Tirar as férias devolve a escala como era.</p>
+    <p class="note">Nos dias de férias a pessoa sai da escala, da folha impressa e da folha de ponto. As folgas dos outros continuam uma por dia, e uma pessoa da outra turma faz o horário intermediário. Tirar as férias devolve a escala como era.</p>
     ${lista.map(linha).join('')}
     <label>Funcionário<select name="funcionario_id" required><option value="">Escolha</option>${ativos().map((f) => `<option value="${f.id}">${esc(f.nome)}, turma ${f.turma}</option>`).join('')}</select></label>
     <div class="fer-datas"><label>Primeiro dia<input type="date" name="inicio" min="${t}" required></label><label>Último dia<input type="date" name="fim" min="${t}" required></label></div>
-    <label class="check"><input type="checkbox" name="cobrir" checked><span><b>Cobrir a turma que ficar sem ninguém</b><span class="note" style="display:block">No dia da folga de quem ficou na turma, uma pessoa da outra turma faz o horário dela, revezando. Domingo não é coberto.</span></span></label>
+    <label>Quem faz o horário intermediário<select name="intermediario_id"><option value="">Escolha quem faz</option>${ativos().map((f) => `<option value="${f.id}">${esc(f.nome)}, turma ${f.turma}</option>`).join('')}<option value="0">Ninguém</option></select></label>
+    <div class="hrow fer-int"><span class="hrow-l">Horário intermediário, das</span><label><span class="sr">Entrada</span><input type="time" name="inter_ini" value="13:00"></label><span class="hrow-a" aria-hidden="true">às</span><label><span class="sr">Saída</span><input type="time" name="inter_fim" value="20:12"></label></div>
+    <p class="note">Quem faz o intermediário é da outra turma e fica nesse horário de segunda a sábado enquanto durarem as férias. Domingo, feriado e véspera seguem o horário próprio, e a folga dela não muda.</p>
     <p class="err" id="ferErr" role="alert"></p>
     <div><button class="btn" type="submit">Lançar férias</button></div>
    </form>`;
@@ -899,8 +905,11 @@ document.addEventListener('submit', async (ev) => {
   }
   if (f.id === 'fFerias') {
     ev.preventDefault();
-    const fd = new FormData(f), b = { funcionario_id: Number(fd.get('funcionario_id')), inicio: fd.get('inicio'), fim: fd.get('fim'), cobrir: fd.get('cobrir') === 'on' };
+    const fd = new FormData(f), iv = fd.get('intermediario_id');
+    const b = { funcionario_id: Number(fd.get('funcionario_id')), inicio: fd.get('inicio'), fim: fd.get('fim'), intermediario_id: iv && iv !== '0' ? Number(iv) : null, inter_ini: fd.get('inter_ini'), inter_fim: fd.get('inter_fim') };
     if (!b.funcionario_id) { $('#ferErr').textContent = 'Escolha o funcionário.'; return; }
+    if (!iv) { $('#ferErr').textContent = 'Escolha quem faz o horário intermediário, ou Ninguém.'; return; }
+    if (b.intermediario_id && func(b.intermediario_id).turma === func(b.funcionario_id).turma) { $('#ferErr').textContent = 'O horário intermediário é feito por alguém da outra turma.'; return; }
     if (!b.inicio || !b.fim) { $('#ferErr').textContent = 'Informe o primeiro e o último dia.'; return; }
     try { const r = await api('POST', '/api/ferias', b); await recarregar(); toast(`Férias de ${first(func(b.funcionario_id).nome)} lançadas: ${r.dias} dias`); }
     catch (e) { $('#ferErr').textContent = e.message; }
