@@ -150,7 +150,7 @@ test('vésperas da vez: só o próximo 24 e 31, sem repetir o ano seguinte', () 
 test('véspera e feriado não entram em troca de folga', () => {
   const e = montar();
   const erro = e.validarTroca({ tipo: 'folga', de_id: 1, para_id: 4, dia_folga: '2026-12-31', dia_cobre: '2026-12-28' });
-  assert.match(erro, /não entram em troca/);
+  assert.match(erro, /quem quiser trabalhar coloca o nome na lista/);
 });
 
 test('troca de folga em janeiro usa a folga do mês', () => {
@@ -188,4 +188,31 @@ test('v0.8.2: a semana que vira o mês segue o mês em que começou; dezembro e 
   assert.equal(e.status(4, '2026-12-31'), 'F');
   assert.equal(e.status(1, '2026-12-28'), 'F');
   assert.equal(e.status(4, '2027-01-04'), 'F');      // segunda 04/01: Shirley, pela folga de janeiro
+});
+
+test('v0.8.3: folga que cai na véspera vai para outro dia com alguém da outra turma, e aí a pessoa entra na lista', () => {
+  // Shirley (B) folga às quintas: 24/12 é véspera. Troca com Leilane (A, folga segunda): Shirley folga na segunda 21, trabalha a véspera.
+  const t = { tipo: 'folga', de_id: 4, para_id: 1, dia_folga: '2026-12-21', dia_cobre: '2026-12-24' };
+  const e = montar();
+  assert.equal(e.validarTroca(t), null);
+  const ajustes = e.ajustesDaTroca(t).map((a) => Object.assign({ ini: null, fim: null }, a));
+  const depois = montar({ ajustes });
+  assert.equal(depois.status(4, '2026-12-24'), 'Hq');   // Shirley pode colocar o nome
+  assert.equal(depois.status(1, '2026-12-24'), 'F');    // Leilane folga na véspera
+  assert.equal(depois.status(4, '2026-12-21'), 'F');
+  assert.equal(depois.status(1, '2026-12-21'), 'T');
+});
+
+test('v0.8.3: troca de folga só com a outra turma; folga em feriado fechado ou colega já na lista não trocam', () => {
+  const e = montar();
+  // Eric e Shirley são da turma B.
+  assert.match(e.validarTroca({ tipo: 'folga', de_id: 4, para_id: 3, dia_folga: '2026-12-23', dia_cobre: '2026-12-24' }), /outra turma/);
+  // Pedir folga num dia de véspera continua fora: aí é pela lista.
+  assert.match(e.validarTroca({ tipo: 'folga', de_id: 1, para_id: 4, dia_folga: '2026-12-24', dia_cobre: '2026-12-21' }), /coloca o nome na lista/);
+  // Feriado fechado numa segunda (folga da Leilane): não há folga para trocar.
+  const fechado = montar({ feriados: [{ data: '2027-01-04', nome: 'Teste', tipo: 'nacional', fechado: true }] });
+  assert.match(fechado.validarTroca({ tipo: 'folga', de_id: 1, para_id: 4, dia_folga: '2027-01-07', dia_cobre: '2027-01-04' }), /empresa fecha/);
+  // Leilane já está na lista de 24/12: Shirley não troca a véspera com ela.
+  const naLista = montar({ escolhas: [{ funcionario_id: 1, data: '2026-12-24', vai: true }] });
+  assert.match(naLista.validarTroca({ tipo: 'folga', de_id: 4, para_id: 1, dia_folga: '2026-12-21', dia_cobre: '2026-12-24' }), /já colocou o nome/);
 });

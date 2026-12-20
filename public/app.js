@@ -532,7 +532,10 @@ function opcoesTroca(id, tipo, colId) {
   const S = (fid, d) => (E.especial(d) ? 'X' : E.semFeriado(fid, d));
   if (tipo === 'folga') {
     const folga = dias.filter((d) => d.getDay() !== 0 && S(id, d) === 'T' && S(colId, d) === 'F');
-    const cobre = dias.filter((d) => d.getDay() !== 0 && S(id, d) === 'F' && S(colId, d) === 'T');
+    // Sua folga que cai numa véspera ou num feriado aberto pode ir para outro dia (o colega folga nela).
+    const SC = (fid, d) => (E.especial(d) && !E.temLista(d) ? 'X' : E.semFeriado(fid, d));
+    const cobre = dias.filter((d) => d.getDay() !== 0 && SC(id, d) === 'F' && SC(colId, d) === 'T'
+      && !(E.temLista(d) && E.nomesFeriado(d).some((f) => f.id === colId)));
     return { folga, cobre };
   }
   const folga = dias.filter((d) => d.getDay() === 0 && S(id, d) === 'T' && S(colId, d) === 'F');
@@ -553,23 +556,22 @@ function trocas() {
   if (!id) return shell('trocas', '<div class="panel"><p class="mut">Seu login não está ligado a um funcionário. Peça para a gestão ligar.</p></div>');
   const me = func(id), tipo = UI.tipo;
   const outra = ativos().filter((e) => e.turma !== me.turma);
-  const colegas = ativos().filter((e) => e.id !== id);
   let form;
   if (tipo === 'horario') {
     const dias = [...Array(30)].map((_, i) => addD(hoje(), i + 1)).filter((d) => works(E.status(id, d)));
     form = `<label>Dia<select name="dia">${dias.map((d) => `<option value="${iso(d)}">${fmt(d)}</option>`).join('')}</select></label>
      <div class="row" style="flex-wrap:nowrap"><label style="flex:1">Entrada<input type="time" name="ini" value="${H()[me.turma][0]}" required></label><label style="flex:1">Saída<input type="time" name="fim" value="${H()[me.turma][1]}" required></label></div>`;
   } else {
-    const lista = tipo === 'domingo' ? outra : colegas;
+    const lista = outra; // troca de folga e de domingo: só com quem é da outra turma
     const col = Number(UI.col) && lista.some((e) => e.id === Number(UI.col)) ? Number(UI.col) : lista[0] && lista[0].id;
     const o = col ? opcoesTroca(id, tipo, col) : { folga: [], cobre: [] };
-    const opt = (ds) => ds.length ? ds.map((d) => `<option value="${iso(d)}">${fmt(d)}</option>`).join('') : '<option value="">Nenhum dia possível</option>';
-    form = `<label>${tipo === 'domingo' ? 'Quem cobre (da outra turma)' : 'Com quem'}<select name="para_id" data-col>${lista.map((e) => `<option value="${e.id}" ${e.id === col ? 'selected' : ''}>${esc(e.nome)} · turma ${e.turma}</option>`).join('')}</select></label>
+    const opt = (ds) => ds.length ? ds.map((d) => { const h = E.fer.get(iso(d)) || E.vesp.get(iso(d)); return `<option value="${iso(d)}">${fmt(d)}${h ? `, ${esc(h.nome)}` : ''}</option>`; }).join('') : '<option value="">Nenhum dia possível</option>';
+    form = `<label>${tipo === 'domingo' ? 'Quem cobre (da outra turma)' : 'Com quem (da outra turma)'}<select name="para_id" data-col>${lista.map((e) => `<option value="${e.id}" ${e.id === col ? 'selected' : ''}>${esc(e.nome)} · turma ${e.turma}</option>`).join('')}</select></label>
      <label>${tipo === 'domingo' ? 'Domingo que você quer folgar' : 'Dia que você quer folgar'}<select name="dia_folga">${opt(o.folga)}</select></label>
      <label>${tipo === 'domingo' ? 'Domingo que você trabalha no lugar' : 'Dia que você cobre o colega'}<select name="dia_cobre">${opt(o.cobre)}</select></label>`;
   }
   const meus = ST.trocas.filter((x) => x.de_id === id || x.para_id === id);
-  return shell('trocas', `<div class="head"><div><h1>Trocas</h1><p class="mut" style="margin-top:6px">Peça para trocar uma folga, trocar um domingo com alguém da outra turma ou mudar o horário de um dia.</p></div></div>
+  return shell('trocas', `<div class="head"><div><h1>Trocas</h1><p class="mut" style="margin-top:6px">Peça para trocar uma folga ou um domingo com alguém da outra turma, ou mudar o horário de um dia. Se a sua folga cair na véspera de Natal ou de Ano Novo, troque com alguém da outra turma para poder colocar o nome na lista.</p></div></div>
   <div class="grid2">
    <form class="panel formg" id="fTroca" novalidate>
     <div class="radio" role="radiogroup" aria-label="Tipo de pedido">${[['folga', 'Trocar folga'], ['domingo', 'Trocar domingo'], ['horario', 'Mudar horário']].map(([v, l]) => `<label><input type="radio" name="tipo" value="${v}" ${tipo === v ? 'checked' : ''}>${l}</label>`).join('')}</div>

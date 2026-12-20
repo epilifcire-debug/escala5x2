@@ -261,3 +261,14 @@ test('quadro do mês: classes próprias, nenhum dia escondido pelo tema nem vira
   assert.equal((html.match(/b-hoje/g) || []).length, 1);
   assert.match(html, /<span class="wd">/);
 });
+
+test('v0.8.3: troca de folga lista só quem é da outra turma', async () => {
+  const shirley = { id: 14, nome: 'Shirley', login: 'shirley', papel: 'funcionario', funcionario_id: 4 };
+  const { ir } = rodar(estado(shirley, []));
+  const html = await ir('trocas');
+  const sel = html.match(/<select name="para_id"[^>]*>([\s\S]*?)<\/select>/)[1];
+  assert.match(sel, /Leilane · turma A/);
+  assert.match(sel, /Rafael · turma A/);
+  assert.doesNotMatch(sel, /Eric Filipe/);
+  assert.match(html, /Com quem \(da outra turma\)/);
+});

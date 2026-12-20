@@ -80,6 +80,11 @@ Papéis: Funcionário, Gestão e Administrador Master. Login com nome de usuári
 - Horários de hoje em Equipe: digitar ali o horário de uma mudança que ainda vai começar gravava esse horário também para os dias antes da mudança. Agora o servidor recusa e explica; o texto do formulário diz até quando vale o horário de hoje.
 - Leituras dentro das transações de folgas uma de cada vez (o pg avisava que várias juntas no mesmo client deixam de funcionar na próxima versão).
 
+## Troca da folga que cai na véspera (v0.8.3)
+
+- Troca de folga agora é só com alguém da outra turma (a lista de colegas e o servidor seguem a mesma regra), como a de domingo.
+- Se a folga de alguém cai na véspera de Natal ou de Ano Novo (ou num feriado aberto), dá para trocar essa folga com alguém da outra turma: a pessoa folga em outro dia, passa a poder colocar o nome na lista da véspera, e o colega folga na véspera. Não vale com colega que já está na lista desse dia, nem em feriado com a empresa fechada. Pedir folga num dia de véspera continua sendo pela lista.
+
 ## Estrutura
 
 - `server.js` · servidor Express (API, sessão em cookie httpOnly, páginas 404 e de erro)
