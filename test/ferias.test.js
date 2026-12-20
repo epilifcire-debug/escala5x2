@@ -107,7 +107,11 @@ test('folha de ponto: uma página por pessoa, 31 dias, colunas de ponto e explic
   const h = ponto(E());
   assert.equal((h.match(/<article class="fl pt"/g) || []).length, 4);
   assert.equal((h.match(/<th class="d"><span class="m">/g) || []).length, 31 * 4);
-  assert.match(h, /Entrada<\/th><th>Saída intervalo<\/th><th>Volta intervalo<\/th><th>Saída<\/th><th class="as">Assinatura/);
+  assert.match(h, /Saída<\/th><th class="he" colspan="2">Hora extra<\/th><th class="as" rowspan="2">Assinatura/);
+  assert.match(h, /<th class="he">Início<\/th><th class="he">Fim<\/th>/);
+  assert.match(h, /Total de horas extras no mês/);
+  // Folga deixa a hora extra aberta (se chamarem para trabalhar); férias fecham a linha inteira.
+  assert.match(h, /<td class="fx" colspan="4">Folga referente à escala 5x2<\/td><td class="he"><\/td><td class="he"><\/td><td class="as"><\/td>/);
   assert.match(h, /As folgas desta folha são referentes à escala 5x2\./);
   assert.match(h, /Folga referente à escala 5x2/);
   assert.match(h, /Folga \(domingo\) referente à escala 5x2/);
@@ -119,7 +123,7 @@ test('folha de ponto: uma página por pessoa, 31 dias, colunas de ponto e explic
 test('folha de ponto do Rafael: férias nos dias certos, resumo e explicação', () => {
   const h = ponto(E(), { ids: [2] });
   assert.equal((h.match(/<article/g) || []).length, 1);
-  assert.equal((h.match(/<td class="fx" colspan="5">Férias<\/td>/g) || []).length, 20);
+  assert.equal((h.match(/<td class="fx" colspan="7">Férias<\/td>/g) || []).length, 20);
   assert.match(h, /Dias de férias<\/span><b class="m">20</);
   assert.match(h, /<span class="m">11\/01\/2027<\/span> a <span class="m">30\/01\/2027<\/span>/);
   assert.match(h, /Nos dias marcados como férias, Rafael está fora da escala/);
@@ -128,7 +132,7 @@ test('folha de ponto do Rafael: férias nos dias certos, resumo e explicação',
 
 test('folha de ponto do Eric: dias cobrindo a turma A com o horário da turma A', () => {
   const h = ponto(E(), { ids: ['3'] });
-  assert.match(h, /10:00–17:12<\/span><span class="nt">cobre a turma A/);
+  assert.match(h, /10:00–17:12<\/span><span class="nt">cobre turma A/);
   assert.match(h, /Dias cobrindo a outra turma<\/span><b class="m">2</);
   assert.match(h, /férias de Rafael/);
   const p = Folha.previsto(E(), FUNCS[2], D('2027-01-13'));

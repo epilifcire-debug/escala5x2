@@ -293,8 +293,11 @@ animation:painel-entra .9s cubic-bezier(.65,0,.35,1) both}
 .pt-id .pt-nome b{font-size:10.5pt}
 .pt-id>div:nth-child(5){grid-column:1/-1}
 .pt-tab{width:100%;border-collapse:collapse;table-layout:fixed}
-.pt-tab col.cd{width:14mm}.pt-tab col.cp{width:44mm}.pt-tab col.ch{width:21mm}.pt-tab col.ca{width:auto}
-.pt-tab th,.pt-tab td{border:.2mm solid #9aa3ad;padding:.4mm 1.2mm;height:5.55mm;vertical-align:middle;overflow:hidden}
+.pt-tab col.cd{width:13mm}.pt-tab col.cp{width:39mm}.pt-tab col.ch{width:17.5mm}.pt-tab col.ce{width:14.5mm}.pt-tab col.ca{width:auto}
+.pt-tab th.he,.pt-tab td.he{background:#f3f5f8}
+.pt-tab thead th.he{background:#dfe4ea}
+.pt-tot .pt-he{display:block;margin-top:1.2mm;border-bottom:0;font-weight:600}.pt-tot .pt-he b{display:block;margin-top:1.5mm;font-weight:500;white-space:nowrap}
+.pt-tab th,.pt-tab td{border:.2mm solid #9aa3ad;padding:.3mm 1.2mm;height:5.15mm;vertical-align:middle;overflow:hidden}
 .pt-tab thead th{background:#e6e9ee;font-weight:600;font-size:7.3pt;text-align:center;height:auto;padding:1mm .8mm;line-height:1.15}
 .pt-tab thead th.d,.pt-tab thead th.pv{text-align:left}
 .pt-tab tbody th.d{text-align:left;font-weight:500;white-space:nowrap}
@@ -313,7 +316,7 @@ animation:painel-entra .9s cubic-bezier(.65,0,.35,1) both}
 .pt-tot>div{display:flex;justify-content:space-between;gap:2mm;border-bottom:.2mm dotted #9aa3ad;padding:.25mm 0;font-size:7.6pt}
 .pt-exp{border:.3mm solid #333;padding:1.6mm 2.2mm}
 .pt-exp p{margin:0 0 .8mm;font-size:7.4pt;line-height:1.3}.pt-exp p:last-child{margin:0;color:#444}
-.pt-ass{display:grid;grid-template-columns:1fr 1fr;gap:12mm;margin-top:8mm}
+.pt-ass{display:grid;grid-template-columns:1fr 1fr;gap:12mm;margin-top:7mm}
 .pt-ass div{font-size:7.5pt;color:#444;text-align:center}
 .pt-ass span{display:block;border-top:.3mm solid #111;margin-bottom:1mm}
 /* aviso da mudança de horário (v0.7.5) */

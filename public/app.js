@@ -792,7 +792,7 @@ document.addEventListener('click', async (ev) => {
     const nomeM = (m) => { const [y, mo] = m.split('-').map(Number); return `${MESL[mo - 1]} de ${y}`; };
     const pessoas = gestao() ? `<label>Funcionário<select name="quem"><option value="">Todos, uma folha por pessoa</option>${ativos().map((f) => `<option value="${f.id}">${esc(f.nome)}</option>`).join('')}</select></label>` : `<p class="note">Folha de ${esc(func(meFid()).nome)}.</p>`;
     dialogo(`<h2>Folha de ponto</h2><label>Mês<select name="mes">${meses.sort().map((m) => `<option value="${m}" ${m === base ? 'selected' : ''}>${nomeM(m)}</option>`).join('')}</select></label>${pessoas}
-     <p class="note">Uma página A4 por pessoa, com a escala de cada dia, as folgas da escala 5x2, as férias e as colunas de entrada, intervalo, saída e assinatura.</p>`,
+     <p class="note">Uma página A4 por pessoa, com a escala de cada dia, as folgas da escala 5x2, as férias e as colunas de entrada, intervalo, saída, hora extra e assinatura.</p>`,
       async (fd) => { const quem = gestao() ? fd.get('quem') : String(meFid()); setTimeout(() => imprimirPonto(fd.get('mes'), quem ? [quem] : null).catch(() => toast('Não deu para abrir a impressão. Tente de novo.')), 50); }, 'Imprimir');
     return;
   }
