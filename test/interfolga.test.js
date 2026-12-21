@@ -85,3 +85,9 @@ test('folha da escala com desde: só de 21 a 31/12, com o período no título', 
   assert.doesNotMatch(t, /fl-per/);
   assert.match(t, /<span class="m">01<\/span> ter/);
 });
+
+test('folha da escala avisa que a folga é rotativa (sem o aviso quando o revezamento está desligado)', () => {
+  const o = { ano: 2026, mes: 11, agora: new Date(2026, 11, 21, 10, 0), versao: 'x' };
+  assert.match(Folha.montar(montar(), o), /A folga da semana é rotativa e muda de dia na virada do mês\./);
+  assert.doesNotMatch(Folha.montar(montar({}, { revezar: false }), o), /rotativa/);
+});
