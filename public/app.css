@@ -253,6 +253,7 @@ animation:painel-entra .9s cubic-bezier(.65,0,.35,1) both}
 .fl-marca b{display:block;font-size:11pt}.fl-marca span{font-size:7.5pt;color:#555}
 .fl-mes{text-align:right}.fl-mes span{display:block;font-size:7.5pt;color:#555;text-transform:uppercase;letter-spacing:.08em}
 .fl-mes b{font-size:17pt;font-weight:600;line-height:1.1}
+.fl-mes span.fl-per{text-transform:none;letter-spacing:0;font-size:8.5pt;color:#333;margin-top:.6mm}.fl-mes span.fl-per span{display:inline;font-size:inherit;color:inherit;text-transform:none;letter-spacing:0}
 .fl-tab{width:100%;border-collapse:collapse;table-layout:fixed}
 .fl-tab col.cd{width:15mm}.fl-tab col.co{width:62mm}
 .fl-tab th,.fl-tab td{border:.2mm solid #9aa3ad;padding:.4mm 1.2mm;height:5.6mm;vertical-align:middle;overflow:hidden}

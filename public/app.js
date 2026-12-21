@@ -457,7 +457,9 @@ function mesImpressao() {
 /* Monta a folha do mês no #folha (só aparece na impressão) e abre a impressão do navegador. */
 async function imprimir() {
   const m = mesImpressao(), box = $('#folha');
-  box.innerHTML = Folha.montar(E, { ano: m.getFullYear(), mes: m.getMonth(), agora: new Date(), versao: VER, quem: ST.me.nome, logo: '/icons/simbolo-claro.webp' });
+  // Mês atual: de hoje até o fim do mês (os dias que já passaram ficam de fora). Outros meses saem inteiros.
+  const h = hoje(), atual = h.getFullYear() === m.getFullYear() && h.getMonth() === m.getMonth();
+  box.innerHTML = Folha.montar(E, { ano: m.getFullYear(), mes: m.getMonth(), desde: atual ? iso(h) : null, agora: new Date(), versao: VER, quem: ST.me.nome, logo: '/icons/simbolo-claro.webp' });
   const imgs = [...box.querySelectorAll('img')];
   await Promise.all(imgs.map((i) => (i.decode ? i.decode().catch(() => {}) : null)));
   if (document.fonts && document.fonts.ready) await document.fonts.ready.catch(() => {});
