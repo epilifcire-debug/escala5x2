@@ -703,7 +703,7 @@ app.put('/api/funcionarios/:id', gestao, async (req, res, next) => {
 });
 app.put('/api/config', gestao, async (req, res, next) => {
   try {
-    const atual = (await carregar()).config;
+    const est = await carregar(), atual = est.config;
     const b = req.body || {};
     const r = novosHorarios(atual, b, hojeBR());
     if (r.erro) return res.status(400).json({ erro: r.erro });
@@ -713,6 +713,19 @@ app.put('/api/config', gestao, async (req, res, next) => {
       const n = Number(b.ponto_intervalo);
       if (!Number.isInteger(n) || n < 15 || n > 180) return res.status(400).json({ erro: 'O intervalo do ponto vai de 15 a 180 minutos.' });
       nova.ponto_intervalo = n;
+    }
+    // Intermediário na folga (v0.10.2): { de, quem, ini, fim } ou null para tirar a regra.
+    if (b.inter_folga !== undefined) {
+      const g = b.inter_folga;
+      if (g === null) delete nova.inter_folga;
+      else {
+        const ids = new Set(est.funcionarios.map((f) => String(f.id)));
+        if (!g || !ids.has(String(g.de)) || !ids.has(String(g.quem)) || String(g.de) === String(g.quem)) return res.status(400).json({ erro: 'No horário intermediário, escolha quem folga e quem fica no lugar.' });
+        if (!Escala.isHora(g.ini) || !Escala.isHora(g.fim) || g.ini >= g.fim) return res.status(400).json({ erro: 'Confira o horário intermediário.' });
+        // "desde": a regra vale de hoje em diante (os dias que já passaram não mudam); mantém a data se nada mudou.
+        const ant = atual.inter_folga, igual = ant && String(ant.de) === String(g.de) && String(ant.quem) === String(g.quem) && ant.ini === g.ini && ant.fim === g.fim;
+        nova.inter_folga = { de: Number(g.de), quem: Number(g.quem), ini: g.ini, fim: g.fim, desde: igual && Escala.isIso(ant.desde) ? ant.desde : hojeBR() };
+      }
     }
     if (b.turma_domingo_par !== undefined) { if (!turmaOk(b.turma_domingo_par)) return res.status(400).json({ erro: 'Turma inválida.' }); nova.turma_domingo_par = b.turma_domingo_par; }
     await q("INSERT INTO config (chave, valor) VALUES ('escala',$1) ON CONFLICT (chave) DO UPDATE SET valor=EXCLUDED.valor", [nova]);

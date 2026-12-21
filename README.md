@@ -161,3 +161,7 @@ Controle interno da empresa (sem REP-P, INPI ou certificado), aprovado pelo Eric
 - **Folha de ponto**: preenchida com as batidas (ajuste com `*` e a justificativa em Observações; folga trabalhada entra como hora extra) ou em branco. **Baixar PDF** gera o arquivo no próprio celular (html2canvas + jsPDF em `public/vendor`, carregados só no clique) e mostra os passos do assinador do gov.br (https://assinador.iti.br), sem integração automática.
 - Banco: só tabelas novas (`ponto_batidas`, `ponto_ajustes`), `CREATE TABLE IF NOT EXISTS`. Rotas: `GET /api/ponto?de=&ate=`, `POST /api/ponto/bater`, `POST /api/ponto/ajuste`. Regras em `lib/ponto.js` (servidor e navegador).
 - "Hoje" da escala no servidor também passou para `America/Maceio`.
+
+## Horário intermediário na folga (v0.10.2)
+
+Em Equipe → Horários e regras: "Quando folgar" (pessoa) e "Fica no intermediário" (outra pessoa), com o horário (padrão 13:00 às 20:12). Nos dias de segunda a sábado em que a primeira pessoa folga, a segunda faz o intermediário. Domingo, feriado, véspera, férias e horário trocado no dia seguem as regras deles. A regra vale da data em que foi salva em diante (`inter_folga.desde`); os dias antes não mudam. Na folha da escala aparece "(I)" e uma nota; na folha de ponto, "intermediário" e a explicação.
