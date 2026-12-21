@@ -105,3 +105,19 @@ test('regra com mais de uma pessoa: o Rafael faz o intermediário nas folgas da 
   const fp = Folha.ponto(E, { ano: 2026, mes: 11, agora: new Date(2026, 11, 21, 10, 0), versao: 'x', ids: ['2'] });
   assert.match(fp, /na folga de (Shirley e Eric|Eric e Shirley)/);
 });
+
+test('duas regras: Rafael nas folgas da Shirley e do Eric, Shirley nas folgas do Rafael e da Leilane', () => {
+  const E = montar({}, { inter_folga: [
+    { de: [4, 3], quem: 2, ini: '13:00', fim: '19:00', desde: '2026-12-21' },
+    { de: [2, 1], quem: 4, ini: '13:00', fim: '19:00', desde: '2026-12-21' }
+  ] });
+  assert.deepEqual(E.horario(4, '2026-12-21'), ['13:00', '19:00']); // segunda, folga da Leilane: Shirley
+  assert.equal(E.intermediario(4, '2026-12-21').funcionario_id, '1');
+  assert.deepEqual(E.horario(4, '2026-12-22'), ['13:00', '19:00']); // terça, folga do Rafael: Shirley
+  assert.deepEqual(E.horario(2, '2026-12-23'), ['13:00', '19:00']); // quarta, folga do Eric: Rafael
+  assert.deepEqual(E.horario(2, '2026-12-28'), E.horariosEm('2026-12-28').A); // segunda, Rafael na turma A
+  assert.equal(E.intermediario(4, '2026-12-14'), null); // antes da data da regra
+  const h = Folha.montar(E, { ano: 2026, mes: 11, desde: '2026-12-21', agora: new Date(2026, 11, 21, 10, 0), versao: 'x' });
+  assert.match(h, /Quando Shirley ou Eric folga, Rafael trabalha/);
+  assert.match(h, /Quando Rafael ou Leilane folga, Shirley trabalha/);
+});

@@ -345,7 +345,11 @@ function board(start, days, compact) {
   if (!ativos().length) return `<div class="panel"><p class="mut">Ainda não há funcionários cadastrados.${gestao() ? ' Cadastre a equipe em <a href="#equipe">Equipe</a>.' : ''}</p></div>`;
   return `<div class="board"><table style="min-width:${120 + days * 27}px"><thead><tr><th class="nm"></th>${th}</tr></thead><tbody>${rows}${cov}</tbody></table></div>`;
 }
-const H = () => E.horariosEm(hoje());   // horários que valem hoje (já com a mudança de horário, se começou)
+const H = () => E.horariosEm(hoje());
+/* Carga do dia (v0.10.4, limite do RH): a maior entre as turmas A e B que valem hoje, em minutos, e o intermediário não passa dela. */
+const minutos = (a, b) => { const [h1, m1] = String(a).split(':').map(Number), [h2, m2] = String(b).split(':').map(Number); return h2 * 60 + m2 - (h1 * 60 + m1); };
+const cargaMax = () => Math.max(minutos(...H().A), minutos(...H().B));
+const cargaTxt = () => { const m = cargaMax(); return `${Math.floor(m / 60)} horas${m % 60 ? ` e ${m % 60} minutos` : ''}`; };   // horários que valem hoje (já com a mudança de horário, se começou)
 /* Aviso da mudança de horário: aparece desde que ela é marcada até uma semana depois de começar. */
 function mudancaAtiva() {
   const t = iso(hoje());
@@ -872,8 +876,8 @@ function painelFerias() {
     <div class="fer-datas"><label>Primeiro dia<input type="date" name="inicio" min="${t}" required></label><label>Último dia<input type="date" name="fim" min="${t}" required></label></div>
     <label>Quem substitui na folga de quem ficou na turma<select name="intermediario_id"><option value="">Escolha quem substitui</option>${ativos().map((f) => `<option value="${f.id}">${esc(f.nome)}, turma ${f.turma}</option>`).join('')}<option value="0">Ninguém</option></select></label>
     <label class="check"><input type="checkbox" name="inter"><span><b>Horário intermediário nos outros dias</b><span class="note" style="display:block">Deixe desmarcado para a pessoa ficar no horário da turma dela fora do dia da folga.</span></span></label>
-    <div class="hrow fer-int"><span class="hrow-l">Horário intermediário, das</span><label><span class="sr">Entrada</span><input type="time" name="inter_ini" value="13:00"></label><span class="hrow-a" aria-hidden="true">às</span><label><span class="sr">Saída</span><input type="time" name="inter_fim" value="20:12"></label></div>
-    <p class="note">Quem substitui é da outra turma. No dia em que a turma de quem saiu fica sem ninguém (a folga de quem ficou), faz o horário dessa turma. Domingo, feriado e véspera seguem o horário próprio, e a folga dela não muda.</p>
+    <div class="hrow fer-int"><span class="hrow-l">Horário intermediário, das</span><label><span class="sr">Entrada</span><input type="time" name="inter_ini" value="13:00"></label><span class="hrow-a" aria-hidden="true">às</span><label><span class="sr">Saída</span><input type="time" name="inter_fim" value="19:00"></label></div>
+    <p class="note">Quem substitui é da outra turma. No dia em que a turma de quem saiu fica sem ninguém (a folga de quem ficou), faz o horário dessa turma: turma A das <span class="mono">${H().A[0]}</span> às <span class="mono">${H().A[1]}</span>, turma B das <span class="mono">${H().B[0]}</span> às <span class="mono">${H().B[1]}</span>. O intermediário segue a mesma carga de ${cargaTxt()}, das <span class="mono">13:00</span> às <span class="mono">19:00</span>. Domingo, feriado e véspera seguem o horário próprio, e a folga dela não muda.</p>
     <p class="err" id="ferErr" role="alert"></p>
     <div><button class="btn" type="submit">Lançar férias</button></div>
    </form>`;
@@ -908,12 +912,15 @@ function equipe() {
      <div class="hlista">${hrow('A', 'Turma A')}${hrow('B', 'Turma B')}${hrow('especial', 'Domingo e feriado')}${hrow('vespera', '24/12 e 31/12')}</div>
      <label>Turma no domingo desta semana<select name="tdom">${['A', 'B'].map((t) => `<option value="${t}" ${E.turmaDomingo(addD(monday(hoje()), 6)) === t ? 'selected' : ''}>Turma ${t}</option>`).join('')}</select></label>
      <label>Intervalo do ponto (minutos)<input type="number" name="ponto_intervalo" min="15" max="180" step="5" value="${Ponto.intervaloMin(E.cfg)}" inputmode="numeric"><span class="note">Tempo da contagem que aparece para o funcionário depois da saída para o intervalo.</span></label>
-     ${(() => { const g = E.cfg.inter_folga || {}, op = (sel) => ativos().map((f) => `<option value="${f.id}" ${String(sel) === String(f.id) ? 'selected' : ''}>${esc(f.nome)}, turma ${f.turma}</option>`).join('');
-       return `<fieldset class="opc"><legend>Horário intermediário na folga</legend>
-      <div class="if-de"><span class="hrow-l">Quando folgar</span>${ativos().map((f) => `<label class="check"><input type="checkbox" name="if_de" value="${f.id}" ${(Array.isArray(g.de) ? g.de : [g.de]).map(String).includes(String(f.id)) ? 'checked' : ''}><span>${esc(f.nome)}, turma ${f.turma}</span></label>`).join('')}<span class="note">Sem ninguém marcado, a regra fica desligada.</span></div>
-      <label>Fica no intermediário<select name="if_quem"><option value="">Escolha quem</option>${op(g.quem)}</select></label>
-      <div class="hrow"><span class="hrow-l">Das</span><label><span class="sr">Entrada</span><input type="time" name="if_ini" value="${esc(g.ini || '13:00')}"></label><span class="hrow-a" aria-hidden="true">às</span><label><span class="sr">Saída</span><input type="time" name="if_fim" value="${esc(g.fim || '20:12')}"></label></div>
-      <span class="note">${g.desde ? `Valendo desde ${fmtCurto(g.desde)}. ` : ''}Vale nos dias de segunda a sábado em que a pessoa folga. Domingo, feriado, véspera e férias seguem as regras deles.</span></fieldset>`; })()}
+     ${(() => { const lst = Array.isArray(E.cfg.inter_folga) ? E.cfg.inter_folga : E.cfg.inter_folga ? [E.cfg.inter_folga] : [];
+       const op = (sel) => ativos().map((f) => `<option value="${f.id}" ${String(sel) === String(f.id) ? 'selected' : ''}>${esc(f.nome)}, turma ${f.turma}</option>`).join('');
+       // Uma caixa por regra gravada e mais uma vazia para criar outra (v0.10.4).
+       return lst.concat([{}]).map((g, i) => `<fieldset class="opc"><legend>Horário intermediário na folga${lst.length ? ` (regra ${i + 1})` : ''}</legend>
+      <label>Fica no intermediário<select name="if_quem_${i}"><option value="">${i < lst.length ? 'Ninguém (apagar a regra)' : 'Escolha quem (nova regra)'}</option>${op(g.quem)}</select></label>
+      <div class="if-de"><span class="hrow-l">Quando folgar</span>${ativos().map((f) => `<label class="check"><input type="checkbox" name="if_de_${i}" value="${f.id}" ${(Array.isArray(g.de) ? g.de : [g.de]).map(String).includes(String(f.id)) ? 'checked' : ''}><span>${esc(f.nome)}, turma ${f.turma}</span></label>`).join('')}</div>
+      <div class="hrow"><span class="hrow-l">Das</span><label><span class="sr">Entrada</span><input type="time" name="if_ini_${i}" value="${esc(g.ini || '13:00')}"></label><span class="hrow-a" aria-hidden="true">às</span><label><span class="sr">Saída</span><input type="time" name="if_fim_${i}" value="${esc(g.fim || '19:00')}"></label></div>
+      <span class="note">${g.desde ? `Valendo desde ${fmtCurto(g.desde)}. ` : ''}Vale nos dias de segunda a sábado em que a pessoa marcada folga. Domingo, feriado, véspera e férias seguem as regras deles.</span></fieldset>`).join('')
+         + `<input type="hidden" name="if_n" value="${lst.length + 1}">`; })()}
      <label class="check"><input type="checkbox" name="revezar" ${E.cfg.revezar !== false ? 'checked' : ''}><span><b>Revezar as folgas todo mês</b><span class="note" style="display:block">Quem não escolher o dia fica com o dia seguinte ao do mês anterior. Desmarcado, repete o mesmo dia.</span></span></label>
      <p class="err" id="horErr" role="alert"></p>
      <div><button class="btn" type="submit">Salvar horários e regras</button></div>
@@ -1156,9 +1163,14 @@ document.addEventListener('submit', async (ev) => {
     const semanaAtual = Math.round((monday(hoje()) - monday(fromIso(E.cfg.referencia))) / 864e5 / 7);
     const escolhida = fd.get('tdom'), outra = escolhida === 'A' ? 'B' : 'A';
     const turma_domingo_par = ((semanaAtual % 2) + 2) % 2 === 0 ? escolhida : outra;
-    const ifDe = fd.getAll('if_de'), ifQuem = fd.get('if_quem');
-    if (ifDe.length && (!ifQuem || ifDe.includes(ifQuem))) { $('#horErr').textContent = 'No horário intermediário, escolha quem fica no lugar (alguém que não está marcado em "Quando folgar").'; return; }
-    const inter_folga = ifDe.length ? { de: ifDe.map(Number), quem: Number(ifQuem), ini: fd.get('if_ini'), fim: fd.get('if_fim') } : null;
+    const inter_folga = [];
+    for (let i = 0; i < Number(fd.get('if_n') || 0); i++) {
+      const quem = fd.get(`if_quem_${i}`), de = fd.getAll(`if_de_${i}`);
+      if (!quem) continue;
+      if (!de.length || de.includes(quem)) { $('#horErr').textContent = `No horário intermediário (regra ${i + 1}), marque quem folga, sem marcar quem fica no intermediário.`; return; }
+      if (minutos(fd.get(`if_ini_${i}`), fd.get(`if_fim_${i}`)) > cargaMax()) { $('#horErr').textContent = `O horário intermediário (regra ${i + 1}) passa de ${cargaTxt()}, a carga do dia das turmas.`; return; }
+      inter_folga.push({ de: de.map(Number), quem: Number(quem), ini: fd.get(`if_ini_${i}`), fim: fd.get(`if_fim_${i}`) });
+    }
     try { await api('PUT', '/api/config', { horarios: h, turma_domingo_par, revezar: fd.get('revezar') === 'on', ponto_intervalo: Number(fd.get('ponto_intervalo')), inter_folga }); await recarregar(); toast('Regras salvas'); }
     catch (e) { $('#horErr').textContent = e.message; }
   }
@@ -1170,6 +1182,7 @@ document.addEventListener('submit', async (ev) => {
     if (!iv) { $('#ferErr').textContent = 'Escolha quem substitui na folga, ou Ninguém.'; return; }
     if (b.intermediario_id && func(b.intermediario_id).turma === func(b.funcionario_id).turma) { $('#ferErr').textContent = 'Quem substitui é alguém da outra turma.'; return; }
     if (!b.inicio || !b.fim) { $('#ferErr').textContent = 'Informe o primeiro e o último dia.'; return; }
+    if (b.intermediario_id && b.inter && minutos(b.inter_ini, b.inter_fim) > cargaMax()) { $('#ferErr').textContent = `O horário intermediário passa de ${cargaTxt()}, a carga do dia das turmas.`; return; }
     try { const r = await api('POST', '/api/ferias', b); await recarregar(); toast(`Férias de ${first(func(b.funcionario_id).nome)} lançadas: ${r.dias} dias`); }
     catch (e) { $('#ferErr').textContent = e.message; }
   }

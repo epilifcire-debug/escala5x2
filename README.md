@@ -165,3 +165,10 @@ Controle interno da empresa (sem REP-P, INPI ou certificado), aprovado pelo Eric
 ## Horário intermediário na folga (v0.10.2)
 
 Em Equipe → Horários e regras: "Quando folgar" (pessoa) e "Fica no intermediário" (outra pessoa), com o horário (padrão 13:00 às 20:12). Nos dias de segunda a sábado em que a primeira pessoa folga, a segunda faz o intermediário. Domingo, feriado, véspera, férias e horário trocado no dia seguem as regras deles. A regra vale da data em que foi salva em diante (`inter_folga.desde`); os dias antes não mudam. Na folha da escala aparece "(I)" e uma nota; na folha de ponto, "intermediário" e a explicação.
+
+## Escala de 6 horas e regras de intermediário (v0.10.3 e v0.10.4, 21/12/2026)
+
+- O RH não deixa aumentar a carga diária: desde 21/12 a turma A é 10:00–16:00, a turma B 16:00–22:00 e o intermediário 13:00–19:00. As vésperas de 24 e 31/12 seguem 09:00–18:00 (horário especial das datas).
+- Equipe → Horários e regras: uma caixa por regra de intermediário (e uma vazia para criar outra). Cada regra tem quem fica no intermediário, quem folga (pode marcar mais de uma pessoa) e o horário. Exemplo: o Rafael nas folgas da Shirley e do Eric; a Shirley nas folgas do Rafael e da Leilane. O intermediário não pode passar da carga do dia das turmas.
+- Férias: o intermediário sugerido é 13:00–19:00, e a tela mostra os horários das turmas que valem hoje.
+- Folha da escala: o mês atual sai de hoje até o fim do mês (com o período no título); traz os domingos de folga e de extra de cada pessoa e avisa que a folga é rotativa (quando o mês repete o anterior e quando muda).

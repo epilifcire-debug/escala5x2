@@ -562,7 +562,7 @@ app.post('/api/ferias', gestao, async (req, res, next) => {
     if (dias > FERIAS_MAX_DIAS) return res.status(400).json({ erro: `Lance no máximo ${FERIAS_MAX_DIAS} dias por vez. Para mais, lance outro período.` });
     if (fim < hojeBR()) return res.status(400).json({ erro: 'Essas férias já terminaram. Lance de hoje em diante.' });
     const iid = b.intermediario_id ? Number(b.intermediario_id) : null;
-    const ii = String(b.inter_ini || '13:00'), ifm = String(b.inter_fim || '20:12');
+    const ii = String(b.inter_ini || '13:00'), ifm = String(b.inter_fim || '19:00');
     const comInter = iid !== null && b.inter === true;
     if (iid !== null && (!Number.isInteger(iid) || iid <= 0 || iid === fid)) return res.status(400).json({ erro: 'Escolha quem substitui na folga.' });
     if (comInter && (!Escala.isHora(ii) || !Escala.isHora(ifm) || ii >= ifm)) return res.status(400).json({ erro: 'Confira a entrada e a saída do horário intermediário.' });
@@ -715,19 +715,23 @@ app.put('/api/config', gestao, async (req, res, next) => {
       nova.ponto_intervalo = n;
     }
     // Intermediário na folga (v0.10.2): { de, quem, ini, fim } ou null para tirar a regra.
+    // Intermediário na folga (v0.10.4): lista de regras { de: [ids], quem, ini, fim } (null ou [] tira todas).
     if (b.inter_folga !== undefined) {
-      const g = b.inter_folga;
-      if (g === null) delete nova.inter_folga;
-      else {
-        const ids = new Set(est.funcionarios.map((f) => String(f.id)));
+      const lista = b.inter_folga === null ? [] : Array.isArray(b.inter_folga) ? b.inter_folga : [b.inter_folga];
+      if (lista.length > 10) return res.status(400).json({ erro: 'Regras demais no horário intermediário.' });
+      const ids = new Set(est.funcionarios.map((f) => String(f.id)));
+      const antes = Array.isArray(atual.inter_folga) ? atual.inter_folga : atual.inter_folga ? [atual.inter_folga] : [];
+      const sig = (x) => (Array.isArray(x) ? x : [x]).map(String).sort().join(',');
+      const novas = [];
+      for (const g of lista) {
         const des = g && (Array.isArray(g.de) ? g.de : [g.de]).map(String).filter((x, i, a) => a.indexOf(x) === i);
         if (!g || !des.length || des.length > 20 || !des.every((x) => ids.has(x)) || !ids.has(String(g.quem)) || des.includes(String(g.quem))) return res.status(400).json({ erro: 'No horário intermediário, escolha quem folga e quem fica no lugar.' });
         if (!Escala.isHora(g.ini) || !Escala.isHora(g.fim) || g.ini >= g.fim) return res.status(400).json({ erro: 'Confira o horário intermediário.' });
-        // "desde": a regra vale de hoje em diante (os dias que já passaram não mudam); mantém a data se nada mudou.
-        const ant = atual.inter_folga, lst = (x) => (Array.isArray(x) ? x : [x]).map(String).sort().join(',');
-        const igual = ant && lst(ant.de) === lst(des) && String(ant.quem) === String(g.quem) && ant.ini === g.ini && ant.fim === g.fim;
-        nova.inter_folga = { de: des.map(Number), quem: Number(g.quem), ini: g.ini, fim: g.fim, desde: igual && Escala.isIso(ant.desde) ? ant.desde : hojeBR() };
+        // "desde": a regra vale de hoje em diante (os dias que já passaram não mudam); mantém a data se a regra não mudou.
+        const ant = antes.find((r) => r && String(r.quem) === String(g.quem) && sig(r.de) === sig(des) && r.ini === g.ini && r.fim === g.fim);
+        novas.push({ de: des.map(Number), quem: Number(g.quem), ini: g.ini, fim: g.fim, desde: ant && Escala.isIso(ant.desde) ? ant.desde : hojeBR() });
       }
+      if (novas.length) nova.inter_folga = novas; else delete nova.inter_folga;
     }
     if (b.turma_domingo_par !== undefined) { if (!turmaOk(b.turma_domingo_par)) return res.status(400).json({ erro: 'Turma inválida.' }); nova.turma_domingo_par = b.turma_domingo_par; }
     await q("INSERT INTO config (chave, valor) VALUES ('escala',$1) ON CONFLICT (chave) DO UPDATE SET valor=EXCLUDED.valor", [nova]);
