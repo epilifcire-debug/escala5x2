@@ -121,3 +121,15 @@ test('duas regras: Rafael nas folgas da Shirley e do Eric, Shirley nas folgas do
   assert.match(h, /Quando Shirley ou Eric folga, Rafael trabalha/);
   assert.match(h, /Quando Rafael ou Leilane folga, Shirley trabalha/);
 });
+
+test('folha da escala explica semana, domingo alternado e folga rotativa com exemplo', () => {
+  const E = montar();
+  const h = Folha.montar(E, { ano: 2026, mes: 11, agora: new Date(2026, 11, 21, 10, 0), versao: 'x' });
+  assert.match(h, /Como funcionam as folgas/);
+  assert.match(h, /<b>Domingo:<\/b> é a segunda folga da semana, alternada por turma/);
+  assert.match(h, /<b>Folga rotativa:<\/b> A folga da semana é rotativa/);
+  assert.match(h, /<b>Exemplo:<\/b> em (dezembro|janeiro), Leilane segunda, Rafael terça, Eric quarta e Shirley quinta; em (janeiro|fevereiro), /);
+  const sem = Folha.montar(montar({}, { revezar: false }), { ano: 2026, mes: 11, agora: new Date(2026, 11, 21, 10, 0), versao: 'x' });
+  assert.match(sem, /<b>Domingo:<\/b>/);
+  assert.doesNotMatch(sem, /rotativa|Exemplo/);
+});

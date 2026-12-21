@@ -256,7 +256,7 @@ animation:painel-entra .9s cubic-bezier(.65,0,.35,1) both}
 .fl-mes span.fl-per{text-transform:none;letter-spacing:0;font-size:8.5pt;color:#333;margin-top:.6mm}.fl-mes span.fl-per span{display:inline;font-size:inherit;color:inherit;text-transform:none;letter-spacing:0}
 .fl-tab{width:100%;border-collapse:collapse;table-layout:fixed}
 .fl-tab col.cd{width:15mm}.fl-tab col.co{width:62mm}
-.fl-tab th,.fl-tab td{border:.2mm solid #9aa3ad;padding:.4mm 1.2mm;height:5.6mm;vertical-align:middle;overflow:hidden}
+.fl-tab th,.fl-tab td{border:.2mm solid #9aa3ad;padding:.2mm 1.2mm;height:4.95mm;vertical-align:middle;overflow:hidden}
 .fl-tab thead th{background:#e6e9ee;font-weight:600;text-align:center;height:auto;padding:1mm}
 .fl-tab thead th.d,.fl-tab thead th.ob{text-align:left}
 .fl-tab th.p .nm{display:block;font-size:8.5pt;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -273,12 +273,13 @@ animation:painel-entra .9s cubic-bezier(.65,0,.35,1) both}
 .fl-tab tr.dom th.d{font-weight:700}
 .fl-tab tr.esp th.d::after{content:" ★"}
 .fl-tab tbody tr{break-inside:avoid}
-.fl-res{display:flex;flex-wrap:wrap;gap:1.5mm 6mm;margin-top:3mm}
+.fl-res{display:flex;flex-wrap:wrap;gap:1.2mm 6mm;margin-top:2.5mm}
 .fl-res>div{flex:1 1 40%;min-width:0}
 .fl-res .hr{flex-basis:100%}
 .fl-res h3{font-size:7.5pt;text-transform:uppercase;letter-spacing:.06em;color:#444;margin:0 0 .6mm;font-weight:600}
 .fl-res p{display:flex;flex-wrap:wrap;gap:.5mm 4mm;margin:0}
 .fl-res p.fl-dom{display:block}.fl-res p.fl-dom>span{display:block}
+.fl-res p.fl-como{font-size:7.6pt;line-height:1.25}
 .fl{break-inside:avoid-page}
 .fl-leg{margin:2mm 0 0;font-size:7pt;color:#444}
 .fl-herda{display:block;margin-top:.6mm;font-size:7pt;color:#444}
