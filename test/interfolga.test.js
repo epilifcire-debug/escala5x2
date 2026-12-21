@@ -91,3 +91,17 @@ test('folha da escala avisa que a folga é rotativa (sem o aviso quando o reveza
   assert.match(Folha.montar(montar(), o), /A folga da semana é rotativa e muda de dia na virada do mês\./);
   assert.doesNotMatch(Folha.montar(montar({}, { revezar: false }), o), /rotativa/);
 });
+
+test('regra com mais de uma pessoa: o Rafael faz o intermediário nas folgas da Shirley e do Eric', () => {
+  const E = montar({}, { inter_folga: { de: [4, 3], quem: 2, ini: '13:00', fim: '19:00' } });
+  assert.equal(E.status(3, '2026-12-16'), 'F'); // quarta, folga do Eric
+  assert.deepEqual(E.horario(2, '2026-12-16'), ['13:00', '19:00']);
+  assert.equal(E.intermediario(2, '2026-12-16').funcionario_id, '3');
+  assert.deepEqual(E.horario(2, '2026-12-17'), ['13:00', '19:00']); // quinta, folga da Shirley
+  assert.equal(E.intermediario(2, '2026-12-17').funcionario_id, '4');
+  assert.equal(E.intermediario(2, '2026-12-14'), null); // segunda, folga da Leilane
+  const h = Folha.montar(E, { ano: 2026, mes: 11, agora: new Date(2026, 11, 21, 10, 0), versao: 'x' });
+  assert.match(h, /Quando Shirley ou Eric folga, Rafael trabalha das <span class="m">13:00<\/span> às <span class="m">19:00<\/span>/);
+  const fp = Folha.ponto(E, { ano: 2026, mes: 11, agora: new Date(2026, 11, 21, 10, 0), versao: 'x', ids: ['2'] });
+  assert.match(fp, /na folga de (Shirley e Eric|Eric e Shirley)/);
+});

@@ -910,7 +910,7 @@ function equipe() {
      <label>Intervalo do ponto (minutos)<input type="number" name="ponto_intervalo" min="15" max="180" step="5" value="${Ponto.intervaloMin(E.cfg)}" inputmode="numeric"><span class="note">Tempo da contagem que aparece para o funcionário depois da saída para o intervalo.</span></label>
      ${(() => { const g = E.cfg.inter_folga || {}, op = (sel) => ativos().map((f) => `<option value="${f.id}" ${String(sel) === String(f.id) ? 'selected' : ''}>${esc(f.nome)}, turma ${f.turma}</option>`).join('');
        return `<fieldset class="opc"><legend>Horário intermediário na folga</legend>
-      <label>Quando folgar<select name="if_de"><option value="">Ninguém (sem regra)</option>${op(g.de)}</select></label>
+      <div class="if-de"><span class="hrow-l">Quando folgar</span>${ativos().map((f) => `<label class="check"><input type="checkbox" name="if_de" value="${f.id}" ${(Array.isArray(g.de) ? g.de : [g.de]).map(String).includes(String(f.id)) ? 'checked' : ''}><span>${esc(f.nome)}, turma ${f.turma}</span></label>`).join('')}<span class="note">Sem ninguém marcado, a regra fica desligada.</span></div>
       <label>Fica no intermediário<select name="if_quem"><option value="">Escolha quem</option>${op(g.quem)}</select></label>
       <div class="hrow"><span class="hrow-l">Das</span><label><span class="sr">Entrada</span><input type="time" name="if_ini" value="${esc(g.ini || '13:00')}"></label><span class="hrow-a" aria-hidden="true">às</span><label><span class="sr">Saída</span><input type="time" name="if_fim" value="${esc(g.fim || '20:12')}"></label></div>
       <span class="note">${g.desde ? `Valendo desde ${fmtCurto(g.desde)}. ` : ''}Vale nos dias de segunda a sábado em que a pessoa folga. Domingo, feriado, véspera e férias seguem as regras deles.</span></fieldset>`; })()}
@@ -1156,9 +1156,9 @@ document.addEventListener('submit', async (ev) => {
     const semanaAtual = Math.round((monday(hoje()) - monday(fromIso(E.cfg.referencia))) / 864e5 / 7);
     const escolhida = fd.get('tdom'), outra = escolhida === 'A' ? 'B' : 'A';
     const turma_domingo_par = ((semanaAtual % 2) + 2) % 2 === 0 ? escolhida : outra;
-    const ifDe = fd.get('if_de'), ifQuem = fd.get('if_quem');
-    if (ifDe && (!ifQuem || ifQuem === ifDe)) { $('#horErr').textContent = 'No horário intermediário, escolha quem fica no lugar (outra pessoa).'; return; }
-    const inter_folga = ifDe ? { de: Number(ifDe), quem: Number(ifQuem), ini: fd.get('if_ini'), fim: fd.get('if_fim') } : null;
+    const ifDe = fd.getAll('if_de'), ifQuem = fd.get('if_quem');
+    if (ifDe.length && (!ifQuem || ifDe.includes(ifQuem))) { $('#horErr').textContent = 'No horário intermediário, escolha quem fica no lugar (alguém que não está marcado em "Quando folgar").'; return; }
+    const inter_folga = ifDe.length ? { de: ifDe.map(Number), quem: Number(ifQuem), ini: fd.get('if_ini'), fim: fd.get('if_fim') } : null;
     try { await api('PUT', '/api/config', { horarios: h, turma_domingo_par, revezar: fd.get('revezar') === 'on', ponto_intervalo: Number(fd.get('ponto_intervalo')), inter_folga }); await recarregar(); toast('Regras salvas'); }
     catch (e) { $('#horErr').textContent = e.message; }
   }

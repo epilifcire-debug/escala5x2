@@ -720,11 +720,13 @@ app.put('/api/config', gestao, async (req, res, next) => {
       if (g === null) delete nova.inter_folga;
       else {
         const ids = new Set(est.funcionarios.map((f) => String(f.id)));
-        if (!g || !ids.has(String(g.de)) || !ids.has(String(g.quem)) || String(g.de) === String(g.quem)) return res.status(400).json({ erro: 'No horário intermediário, escolha quem folga e quem fica no lugar.' });
+        const des = g && (Array.isArray(g.de) ? g.de : [g.de]).map(String).filter((x, i, a) => a.indexOf(x) === i);
+        if (!g || !des.length || des.length > 20 || !des.every((x) => ids.has(x)) || !ids.has(String(g.quem)) || des.includes(String(g.quem))) return res.status(400).json({ erro: 'No horário intermediário, escolha quem folga e quem fica no lugar.' });
         if (!Escala.isHora(g.ini) || !Escala.isHora(g.fim) || g.ini >= g.fim) return res.status(400).json({ erro: 'Confira o horário intermediário.' });
         // "desde": a regra vale de hoje em diante (os dias que já passaram não mudam); mantém a data se nada mudou.
-        const ant = atual.inter_folga, igual = ant && String(ant.de) === String(g.de) && String(ant.quem) === String(g.quem) && ant.ini === g.ini && ant.fim === g.fim;
-        nova.inter_folga = { de: Number(g.de), quem: Number(g.quem), ini: g.ini, fim: g.fim, desde: igual && Escala.isIso(ant.desde) ? ant.desde : hojeBR() };
+        const ant = atual.inter_folga, lst = (x) => (Array.isArray(x) ? x : [x]).map(String).sort().join(',');
+        const igual = ant && lst(ant.de) === lst(des) && String(ant.quem) === String(g.quem) && ant.ini === g.ini && ant.fim === g.fim;
+        nova.inter_folga = { de: des.map(Number), quem: Number(g.quem), ini: g.ini, fim: g.fim, desde: igual && Escala.isIso(ant.desde) ? ant.desde : hojeBR() };
       }
     }
     if (b.turma_domingo_par !== undefined) { if (!turmaOk(b.turma_domingo_par)) return res.status(400).json({ erro: 'Turma inválida.' }); nova.turma_domingo_par = b.turma_domingo_par; }
