@@ -78,7 +78,8 @@ test('resumo: folga da semana de cada um, domingos extras e horários', () => {
   assert.match(h, /<b>Leilane<\/b> segunda/);
   assert.match(h, /<b>Rafael<\/b> terça/);
   assert.match(h, /<b>Eric<\/b> quarta/);
-  assert.match(h, /Domingos extras no mês/);
+  assert.match(h, /Domingos no mês/);
+  assert.match(h, /<b>Leilane<\/b> folga <span class="m">\d\d(, \d\d)*( e \d\d)?<\/span> · extra <span class="m">\d\d/);
   assert.match(h, /Turma A <span class="m">10:00–16:00<\/span>/);
   assert.match(h, /Vésperas 24 e 31\/12 <span class="m">09:00–18:00<\/span>/);
 });
