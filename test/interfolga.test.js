@@ -78,12 +78,12 @@ test('folha da escala com desde: só de 21 a 31/12, com o período no título', 
   const E = montar();
   const h = Folha.montar(E, { ano: 2026, mes: 11, desde: '2026-12-21', agora: new Date(2026, 11, 21, 10, 0), versao: 'x' });
   assert.match(h, /fl-per">de <span class="m">21\/12<\/span> a <span class="m">31\/12<\/span>/);
-  assert.doesNotMatch(h, /<span class="m">20<\/span> dom/);
-  assert.match(h, /<span class="m">21<\/span> seg/);
-  assert.match(h, /<span class="m">31<\/span> qui/);
+  assert.doesNotMatch(h, /<span class="m">20<\/span> DOM/);
+  assert.match(h, /<span class="m">21<\/span> SEG/);
+  assert.match(h, /<span class="m">31<\/span> QUI/);
   const t = Folha.montar(E, { ano: 2026, mes: 11, agora: new Date(2026, 11, 21, 10, 0), versao: 'x' });
   assert.doesNotMatch(t, /fl-per/);
-  assert.match(t, /<span class="m">01<\/span> ter/);
+  assert.match(t, /<span class="m">01<\/span> TER/);
 });
 
 
