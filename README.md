@@ -172,3 +172,9 @@ Em Equipe → Horários e regras: "Quando folgar" (pessoa) e "Fica no intermedi�
 - Equipe → Horários e regras: uma caixa por regra de intermediário (e uma vazia para criar outra). Cada regra tem quem fica no intermediário, quem folga (pode marcar mais de uma pessoa) e o horário. Exemplo: o Rafael nas folgas da Shirley e do Eric; a Shirley nas folgas do Rafael e da Leilane. O intermediário não pode passar da carga do dia das turmas.
 - Férias: o intermediário sugerido é 13:00–19:00, e a tela mostra os horários das turmas que valem hoje.
 - Folha da escala: o mês atual sai de hoje até o fim do mês (com o período no título); traz os domingos de folga e de extra de cada pessoa e avisa que a folga é rotativa (quando o mês repete o anterior e quando muda).
+
+## Folgas do mês para o bot de WhatsApp (v0.11.1, 22/12/2026)
+
+- Rota só de leitura `GET /api/integracao/folgas?mes=AAAA-MM`, com `Authorization: Bearer <INTEGRACAO_TOKEN>`. Sem a variável (ou com menos de 32 caracteres), a rota responde 404.
+- Devolve, por pessoa da escala, as folgas de segunda a sábado, os domingos de folga e os dias de férias do mês (já com trocas e ajustes), mais os feriados fechados e as datas com lista. Cálculo em `Escala.resumoMes` (`lib/escala.js`), o mesmo das telas.
+- Quem usa: o Bot Agenda Point, que no último dia do mês manda as folgas do mês seguinte num grupo.

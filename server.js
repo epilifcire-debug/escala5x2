@@ -269,6 +269,24 @@ app.get('/api/estado', exigir(), async (req, res, next) => {
   } catch (e) { next(e); }
 });
 
+/* ---------- integração: folgas do mês para o bot de WhatsApp ----------
+ * Só leitura, protegida por um token próprio (INTEGRACAO_TOKEN, mínimo 32 caracteres). Sem o token configurado, a rota não existe. */
+const INTEGRACAO_TOKEN = process.env.INTEGRACAO_TOKEN || '';
+const hashToken = (t) => crypto.createHash('sha256').update(String(t)).digest();
+app.get('/api/integracao/folgas', async (req, res, next) => {
+  try {
+    if (INTEGRACAO_TOKEN.length < 32) return res.status(404).json({ erro: 'Não encontrado.' });
+    const enviado = String(req.get('authorization') || '').replace(/^Bearer\s+/i, '');
+    if (!crypto.timingSafeEqual(hashToken(enviado), hashToken(INTEGRACAO_TOKEN))) return res.status(401).json({ erro: 'Token inválido.' });
+    const mes = String(req.query.mes || '');
+    if (!Escala.isMes(mes)) return res.status(400).json({ erro: 'Mês inválido.' });
+    let e = Escala.criar(await carregar());
+    // Mês do revezamento antigo ainda sem marcar: marca antes, como a tela faz.
+    if (e.inicio && e.funcs.length && mesesParaMarcar().some((m) => m >= e.inicio && !e.completo(m) && !e.mesSorteado(m))) { await marcarMes(); e = Escala.criar(await carregar()); }
+    res.set('Cache-Control', 'no-store').json({ versao: VERSAO, ...Escala.resumoMes(e, mes) });
+  } catch (err) { next(err); }
+});
+
 /* ---------- feriados ---------- */
 app.post('/api/escolhas', exigir('funcionario'), async (req, res, next) => {
   const { data, vai } = req.body;
