@@ -16,7 +16,7 @@ function E(ferias = [RAFAEL], extra = {}) {
   const folgas = [];
   for (const m of ['2026-12', '2027-01']) for (const f of FUNCS) folgas.push({ mes: m, funcionario_id: f.id, dia: f.folga_fixa, origem: 'gestao' });
   return Escala.criar(Object.assign({
-    config: Object.assign({}, Escala.CONFIG_PADRAO, { folgas_inicio: '2026-12', turma_domingo_par: 'B', periodos_horario: [{ desde: '2026-12-21', A: ['10:00', '17:12'], B: ['14:48', '22:00'] }] }),
+    config: Object.assign({}, Escala.CONFIG_PADRAO, { sorteio_desde: null, folgas_inicio: '2026-12', turma_domingo_par: 'B', periodos_horario: [{ desde: '2026-12-21', A: ['10:00', '17:12'], B: ['14:48', '22:00'] }] }),
     funcionarios: FUNCS,
     feriados: [{ data: '2027-01-01', nome: 'Confraternização Universal', tipo: 'nacional', fechado: true }, { data: '2027-01-20', nome: 'Feriado de teste', tipo: 'municipal', fechado: false }],
     vesperas: [], ajustes: [], folgas,

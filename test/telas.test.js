@@ -20,7 +20,7 @@ const FUNCS = [
 function estado(me, folgas) {
   return {
     versao: 'v0.7.0', me,
-    config: Object.assign({}, Escala.CONFIG_PADRAO, { folgas_inicio: mesAtual }),
+    config: Object.assign({}, Escala.CONFIG_PADRAO, { sorteio_desde: null, folgas_inicio: mesAtual }),
     funcionarios: FUNCS,
     feriados: [{ data: `${Number(hojeIso.slice(0, 4)) + 1}-03-17`, nome: 'Aniversário de Aracaju', tipo: 'municipal', fechado: false }],
     vesperas: [{ data: `${hojeIso.slice(0, 4)}-12-31`, nome: 'Véspera de Ano Novo' }],
@@ -358,7 +358,7 @@ test('v0.10.0: motivo da mudança de horário aparece no aviso e nas folhas; Equ
   const g = rodar(est);
   assert.match(await g.ir('inicio'), /<span class="aviso-mot">Motivo &lt;x&gt;<\/span>/);
   assert.match(await g.ir('equipe'), /Motivo: Motivo &lt;x&gt;/);
-  const E = Escala.criar({ config: Object.assign({}, Escala.CONFIG_PADRAO, { folgas_inicio: '2026-12', periodos_horario: [{ desde: '2026-12-21', A: ['10:00', '18:12'], B: ['13:48', '22:00'], motivo }] }), funcionarios: FUNCS, folgas: [], feriados: [], vesperas: [], ajustes: [], escolhas: [] });
+  const E = Escala.criar({ config: Object.assign({}, Escala.CONFIG_PADRAO, { sorteio_desde: null, folgas_inicio: '2026-12', periodos_horario: [{ desde: '2026-12-21', A: ['10:00', '18:12'], B: ['13:48', '22:00'], motivo }] }), funcionarios: FUNCS, folgas: [], feriados: [], vesperas: [], ajustes: [], escolhas: [] });
   const o = { ano: 2026, mes: 11, agora: new Date(2026, 11, 20), versao: 'v0.10.0' };
   assert.match(Folha.montar(E, o), /turma A das <span class="m">10:00<\/span> às <span class="m">18:12<\/span>.*<span class="fl-mot">Pela CLT/s);
   assert.match(Folha.ponto(E, { ...o, ids: ['2'] }), /Horário novo a partir de 21\/12:<\/b> turma A das <span class="m">10:00<\/span> às <span class="m">18:12<\/span>\. Pela CLT/);

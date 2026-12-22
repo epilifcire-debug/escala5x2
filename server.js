@@ -234,7 +234,7 @@ function marcarMes() {
     const e = Escala.criar(await carregar(cq));
     let gravou = 0;
     for (const m of mesesParaMarcar()) {
-      if (!e.inicio || m < e.inicio || !e.funcs.length || e.completo(m)) continue;
+      if (!e.inicio || m < e.inicio || !e.funcs.length || e.completo(m) || e.mesSorteado(m)) continue;
       await sairDaEscalaLibera(cq, m, e.funcs.map((f) => f.id));
       const dias = e.folgasDoMes(m), g = e.gravadas.get(m) || new Map();
       for (const f of e.funcs) {
@@ -257,7 +257,7 @@ app.get('/api/estado', exigir(), async (req, res, next) => {
     let est = await carregar();
     const e = Escala.criar(est);
     // Último dia do mês, virada ou alguém novo na escala: marca as folgas antes de mostrar.
-    if (e.inicio && e.funcs.length && mesesParaMarcar().some((m) => m >= e.inicio && !e.completo(m))) { await marcarMes(); est = await carregar(); }
+    if (e.inicio && e.funcs.length && mesesParaMarcar().some((m) => m >= e.inicio && !e.completo(m) && !e.mesSorteado(m))) { await marcarMes(); est = await carregar(); }
     const u = req.u;
     const trocas = ehGestao(u)
       ? (await q(`${TROCA_SQL} WHERE etapa IN ('colega','gestor') OR atualizada_em > now() - interval '60 days' ORDER BY criada_em DESC LIMIT 200`)).rows
@@ -331,6 +331,7 @@ app.delete('/api/feriados/:data', gestao, async (req, res, next) => {
 });
 /* ---------- folgas do mês: candidatura e ajuste da gestão ---------- */
 // Funcionário escolhe o dia de folga (1=segunda … 4=quinta) de um dos próximos meses; dia null tira o nome.
+const FOLGA_SORTEADA = 'Nesse mês as folgas são sorteadas pelo sistema toda semana. Para mudar um dia, peça uma troca de folga.';
 // Quando todos da escala têm o dia, o mês está completo e só a gestão muda.
 app.post('/api/folgas', exigir('funcionario'), async (req, res, next) => {
   try {
@@ -344,6 +345,7 @@ app.post('/api/folgas', exigir('funcionario'), async (req, res, next) => {
     const r = await comTravaFolgas(async (cq) => {
       const e = Escala.criar(await carregar(cq));
       if (!e.funcs.some((f) => String(f.id) === String(fid))) return { erro: 'Você não está na escala.', status: 400 };
+      if (e.mesSorteado(mes)) return { erro: FOLGA_SORTEADA, status: 409 };
       if (e.completo(mes)) return { erro: 'Esse mês já está completo. Para mudar, fale com a gestão.', status: 409 };
       const g = e.gravadas.get(mes) || new Map();
       const dono = dia !== null && [...g].find(([id, x]) => x.dia === dia && id !== String(fid));
@@ -377,6 +379,7 @@ app.put('/api/folgas/:mes/:id', gestao, async (req, res, next) => {
     const r = await comTravaFolgas(async (cq) => {
       const e = Escala.criar(await carregar(cq));
       if (!e.funcs.some((f) => f.id === id)) return { erro: 'Funcionário não está na escala.', status: 404 };
+      if (e.mesSorteado(mes)) return { erro: FOLGA_SORTEADA, status: 409 };
       await sairDaEscalaLibera(cq, mes, e.funcs.map((f) => f.id));
       if (dia === null) { await cq('DELETE FROM folgas_mes WHERE mes=$1 AND funcionario_id=$2', [mes, id]); return { ok: true }; }
       const dias = e.folgasDoMes(mes), antigo = dias.get(String(id));

@@ -13,7 +13,7 @@ const FUNCS = [
   { id: 4, nome: 'Shirley', turma: 'B', folga_fixa: 4, ativo: true }
 ];
 const E = (extra = {}) => Escala.criar(Object.assign({
-  config: Object.assign({}, Escala.CONFIG_PADRAO, { folgas_inicio: '2026-12', turma_domingo_par: 'B', horarios: { A: ['10:00', '17:12'], B: ['14:48', '22:00'], especial: ['14:00', '20:00'], vespera: ['09:00', '18:00'] } }),
+  config: Object.assign({}, Escala.CONFIG_PADRAO, { sorteio_desde: null, folgas_inicio: '2026-12', turma_domingo_par: 'B', horarios: { A: ['10:00', '17:12'], B: ['14:48', '22:00'], especial: ['14:00', '20:00'], vespera: ['09:00', '18:00'] } }),
   funcionarios: FUNCS,
   feriados: [{ data: '2026-12-25', nome: 'Natal', tipo: 'nacional', fechado: true }],
   vesperas: [{ data: '2026-12-24', nome: 'Véspera de Natal' }, { data: '2026-12-31', nome: 'Véspera de Ano Novo' }],

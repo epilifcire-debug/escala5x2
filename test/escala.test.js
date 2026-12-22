@@ -13,7 +13,7 @@ const FUNCS = [
 const VESP = [{ data: '2026-12-24', nome: 'Véspera de Natal' }, { data: '2026-12-31', nome: 'Véspera de Ano Novo' }];
 const FER = [{ data: '2026-12-25', nome: 'Natal', tipo: 'nacional', fechado: true }, { data: '2027-03-17', nome: 'Aniversário de Aracaju', tipo: 'municipal', fechado: false }];
 const montar = (extra = {}, cfg = {}) => Escala.criar(Object.assign({
-  config: Object.assign({}, Escala.CONFIG_PADRAO, { folgas_inicio: '2026-12' }, cfg),
+  config: Object.assign({}, Escala.CONFIG_PADRAO, { sorteio_desde: null, folgas_inicio: '2026-12' }, cfg),
   funcionarios: FUNCS, feriados: FER, vesperas: VESP, ajustes: [], escolhas: [], folgas: []
 }, extra));
 const dias = (e, m) => Object.fromEntries([...e.folgasDoMes(m)].map(([k, v]) => [k, v]));
@@ -134,7 +134,7 @@ test('uma véspera por pessoa: com o nome no 31, o 24 fica travado (e o contrár
   // a trava não ocupa vaga de ninguém
   assert.deepEqual(e.nomesFeriado('2026-12-31'), []);
   // véspera de outro ano não trava
-  e = Escala.criar({ config: Escala.CONFIG_PADRAO, funcionarios: FUNCS, feriados: [], ajustes: [], folgas: [],
+  e = Escala.criar({ config: Object.assign({}, Escala.CONFIG_PADRAO, { sorteio_desde: null }), funcionarios: FUNCS, feriados: [], ajustes: [], folgas: [],
     vesperas: [...VESP, { data: '2027-12-24', nome: 'Véspera de Natal' }], escolhas: [{ funcionario_id: 1, data: '2026-12-24', vai: true }] });
   assert.equal(e.outraVespera(1, '2027-12-24'), null);
 });

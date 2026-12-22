@@ -368,6 +368,7 @@ animation:painel-entra .9s cubic-bezier(.65,0,.35,1) both}
 }
 /* Folgas: dia da folga em linha, quem está nele e a ação na mesma linha */
 .fdias{display:grid;margin-top:10px}
+.fsem{margin-top:18px}.fsem h3{font-size:15px}.fsem .fdias{margin-top:4px}.fdia.fora{opacity:.5}.fsem .fdia{padding:7px 0}.fsem .quem{margin-right:10px}.fsem .fdia-q{display:flex;flex-wrap:wrap;gap:4px 10px}
 .fdia{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:14px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}
 .fdia:first-child{border-top:0}
 .fdia-q{display:grid;gap:2px}

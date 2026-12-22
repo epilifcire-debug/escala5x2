@@ -15,7 +15,7 @@ const VESP = [{ data: '2026-12-24', nome: 'Véspera de Natal' }, { data: '2026-1
 const FER = [{ data: '2026-12-25', nome: 'Natal', tipo: 'nacional', fechado: true }];
 const REGRA = { de: 4, quem: 2, ini: '13:00', fim: '20:12' };
 const montar = (extra = {}, cfg = {}) => Escala.criar(Object.assign({
-  config: Object.assign({}, Escala.CONFIG_PADRAO, { folgas_inicio: '2026-12', inter_folga: REGRA }, cfg),
+  config: Object.assign({}, Escala.CONFIG_PADRAO, { sorteio_desde: null, folgas_inicio: '2026-12', inter_folga: REGRA }, cfg),
   funcionarios: FUNCS, feriados: FER, vesperas: VESP, ajustes: [], escolhas: [], folgas: []
 }, extra));
 
@@ -86,11 +86,6 @@ test('folha da escala com desde: só de 21 a 31/12, com o período no título', 
   assert.match(t, /<span class="m">01<\/span> ter/);
 });
 
-test('folha da escala avisa que a folga é rotativa (sem o aviso quando o revezamento está desligado)', () => {
-  const o = { ano: 2026, mes: 11, agora: new Date(2026, 11, 21, 10, 0), versao: 'x' };
-  assert.match(Folha.montar(montar(), o), /A folga da semana é rotativa e muda de dia na virada do mês\./);
-  assert.doesNotMatch(Folha.montar(montar({}, { revezar: false }), o), /rotativa/);
-});
 
 test('regra com mais de uma pessoa: o Rafael faz o intermediário nas folgas da Shirley e do Eric', () => {
   const E = montar({}, { inter_folga: { de: [4, 3], quem: 2, ini: '13:00', fim: '19:00' } });
@@ -122,14 +117,3 @@ test('duas regras: Rafael nas folgas da Shirley e do Eric, Shirley nas folgas do
   assert.match(h, /Quando Rafael ou Leilane folga, Shirley trabalha/);
 });
 
-test('folha da escala explica semana, domingo alternado e folga rotativa com exemplo', () => {
-  const E = montar();
-  const h = Folha.montar(E, { ano: 2026, mes: 11, agora: new Date(2026, 11, 21, 10, 0), versao: 'x' });
-  assert.match(h, /Como funcionam as folgas/);
-  assert.match(h, /<b>Domingo:<\/b> é a segunda folga da semana, alternada por turma/);
-  assert.match(h, /<b>Folga rotativa:<\/b> A folga da semana é rotativa/);
-  assert.match(h, /<b>Exemplo:<\/b> em (dezembro|janeiro), Leilane segunda, Rafael terça, Eric quarta e Shirley quinta; em (janeiro|fevereiro), /);
-  const sem = Folha.montar(montar({}, { revezar: false }), { ano: 2026, mes: 11, agora: new Date(2026, 11, 21, 10, 0), versao: 'x' });
-  assert.match(sem, /<b>Domingo:<\/b>/);
-  assert.doesNotMatch(sem, /rotativa|Exemplo/);
-});

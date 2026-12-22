@@ -14,7 +14,7 @@ const FUNCS = [
 ];
 function E(extra = {}) {
   return Escala.criar(Object.assign({
-    config: Object.assign({}, Escala.CONFIG_PADRAO, { folgas_inicio: '2026-12', turma_domingo_par: 'B' }),
+    config: Object.assign({}, Escala.CONFIG_PADRAO, { sorteio_desde: null, folgas_inicio: '2026-12', turma_domingo_par: 'B' }),
     funcionarios: FUNCS,
     feriados: [{ data: '2026-12-25', nome: 'Natal', tipo: 'nacional', fechado: true }, { data: '2026-12-08', nome: 'Nossa Senhora da Conceição', tipo: 'municipal', fechado: false }],
     vesperas: [{ data: '2026-12-24', nome: 'Véspera de Natal' }, { data: '2026-12-31', nome: 'Véspera de Ano Novo' }],
@@ -73,21 +73,23 @@ test('observações: domingo com a turma, feriado fechado e véspera com inscrit
   assert.equal(Folha.observacao(e, new Date(2026, 11, 7)), '');
 });
 
-test('resumo: folga da semana de cada um, domingos extras e horários', () => {
+test('resumo: folgas no mês por pessoa (total, semana e domingo), domingos extras e horários', () => {
   const h = folha(E());
-  assert.match(h, /<b>Leilane<\/b> segunda/);
-  assert.match(h, /<b>Rafael<\/b> terça/);
-  assert.match(h, /<b>Eric<\/b> quarta/);
-  assert.match(h, /Domingos no mês/);
-  assert.match(h, /<b>Leilane<\/b> folga <span class="m">\d\d(, \d\d)*( e \d\d)?<\/span> · extra <span class="m">\d\d/);
+  assert.match(h, /Folgas no mês/);
+  // Dezembro: Leilane folga nas segundas (4) e nos domingos da turma B (07... depende da alternância): conta pelas células.
+  const n = (h.match(/<b>Leilane<\/b> <span class="m">(\d+)<\/span> folgas: <span class="m">(\d+)<\/span> na semana e <span class="m">(\d+)<\/span> no domingo/) || []).slice(1).map(Number);
+  assert.equal(n.length, 3);
+  assert.equal(n[0], n[1] + n[2]);
+  assert.equal(n[1], 4); // segundas de dezembro de 2026: 7, 14, 21 e 28
+  assert.match(h, /Domingos extras/);
+  assert.doesNotMatch(h, /Como funcionam as folgas|Folga da semana em/);
   assert.match(h, /Turma A <span class="m">10:00–16:00<\/span>/);
   assert.match(h, /Vésperas 24 e 31\/12 <span class="m">09:00–18:00<\/span>/);
 });
 
-test('mês futuro sem folgas gravadas marca como previsão', () => {
+test('mês futuro: janeiro de 2027 com 31 linhas', () => {
   const h = folha(E(), { ano: 2027, mes: 0 });
   assert.match(h, /janeiro de 2027/);
-  assert.match(h, /\(previsão\)/);
   assert.equal((h.match(/<th class="d"><span class="m">/g) || []).length, 31);
 });
 
@@ -101,7 +103,7 @@ test('fevereiro tem 28 linhas e sem funcionários a folha avisa', () => {
 // v0.7.5: mudança de horário com data (a partir de segunda, 21/12/2026)
 const MUD = { desde: '2026-12-21', A: ['10:00', '17:12'], B: ['14:48', '22:00'] };
 function Em() {
-  return E({ config: Object.assign({}, Escala.CONFIG_PADRAO, { folgas_inicio: '2026-12', turma_domingo_par: 'B', periodos_horario: [MUD] }) });
+  return E({ config: Object.assign({}, Escala.CONFIG_PADRAO, { sorteio_desde: null, folgas_inicio: '2026-12', turma_domingo_par: 'B', periodos_horario: [MUD] }) });
 }
 
 test('mudança de horário: antes de 21/12 vale o antigo, a partir de 21/12 o novo', () => {
@@ -119,7 +121,7 @@ test('mudança de horário: antes de 21/12 vale o antigo, a partir de 21/12 o no
 });
 
 test('mudança de horário ignora período com data ou hora inválida', () => {
-  const e = E({ config: Object.assign({}, Escala.CONFIG_PADRAO, { periodos_horario: [{ desde: '2026-13-01', A: ['10:00', '17:00'] }, { desde: '2026-12-21', A: ['18:00', '10:00'], B: ['14:48', '22:00'] }] }) });
+  const e = E({ config: Object.assign({}, Escala.CONFIG_PADRAO, { sorteio_desde: null, periodos_horario: [{ desde: '2026-13-01', A: ['10:00', '17:00'] }, { desde: '2026-12-21', A: ['18:00', '10:00'], B: ['14:48', '22:00'] }] }) });
   assert.equal(e.periodos.length, 1);
   assert.deepEqual(e.horariosEm('2026-12-22').A, ['10:00', '16:00']);
   assert.deepEqual(e.horariosEm('2026-12-22').B, ['14:48', '22:00']);
@@ -138,9 +140,3 @@ test('folha de dezembro com a mudança: aviso no topo, linha do dia 21 e horári
   assert.match(jan, /Turma A <span class="m">10:00–17:12<\/span><\/span>/);
 });
 
-test('v0.8.2: folha avisa quando o começo do mês segue a folga do mês anterior', () => {
-  const html = Folha.montar(E(), { ano: 2027, mes: 5, agora: new Date(2027, 4, 20, 10, 0), versao: 'v0.8.2' });
-  assert.match(html, /De 01 a 03\/06 vale a folga de maio, porque a semana começou em maio\./);
-  const dez = Folha.montar(E(), { ano: 2026, mes: 11, agora: new Date(2026, 11, 19, 10, 0), versao: 'v0.8.2' });
-  assert.doesNotMatch(dez, /fl-herda">/); // 01 a 03/12 seguem novembro, mas o dia de cada um é o mesmo: sem aviso
-});
