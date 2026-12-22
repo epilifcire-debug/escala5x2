@@ -363,3 +363,21 @@ test('v0.10.0: motivo da mudança de horário aparece no aviso e nas folhas; Equ
   assert.match(Folha.montar(E, o), /turma A das <span class="m">10:00<\/span> às <span class="m">18:12<\/span>.*<span class="fl-mot">Pela CLT/s);
   assert.match(Folha.ponto(E, { ...o, ids: ['2'] }), /Horário novo a partir de 21\/12:<\/b> turma A das <span class="m">10:00<\/span> às <span class="m">18:12<\/span>\. Pela CLT/);
 });
+
+test('v0.11.0: com folgas sorteadas a partir do mês que vem, as telas mostram as semanas e não pedem escolha', async () => {
+  const comSorteio = (me) => { const e = estado(me, []); e.config.sorteio_desde = Escala.iso(Escala.monday(Escala.addD(Escala.fromIso(`${mesProx}-01`), 6))); e.config.folgas_semana = {}; return e; };
+  const f = rodar(comSorteio(leilane));
+  const ini = await f.ir('inicio');
+  assert.doesNotMatch(ini, /Escolha o dia até o penúltimo/);
+  const fol = await f.ir('feriados');
+  assert.match(fol, /As folgas da semana são sorteadas pelo sistema/);
+  const g = rodar(comSorteio(gestor));
+  await g.ir('feriados');
+  const h = await g.ir('feriados');
+  assert.match(h, /Sorteadas pelo sistema/);
+  assert.match(h, /Semana de \d\d\/\d\d a \d\d\/\d\d/);
+  assert.doesNotMatch(h, /undefined|NaN/);
+  const eq = await g.ir('equipe');
+  assert.doesNotMatch(eq, /Revezar as folgas todo mês/);
+  assert.doesNotMatch(await g.ir('escala'), /undefined|NaN/);
+});
