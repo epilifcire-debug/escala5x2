@@ -379,5 +379,11 @@ test('v0.11.0: com folgas sorteadas a partir do mês que vem, as telas mostram a
   assert.doesNotMatch(h, /undefined|NaN/);
   const eq = await g.ir('equipe');
   assert.doesNotMatch(eq, /Revezar as folgas todo mês/);
-  assert.doesNotMatch(await g.ir('escala'), /undefined|NaN/);
+  const esc = await g.ir('escala');
+  assert.doesNotMatch(esc, /undefined|NaN/);
+  assert.match(esc, /Folgas em [a-zç]+<\/h3>/);
+  assert.match(esc, /<span class="mono">\d+<\/span> folgas?: <span class="mono">\d+<\/span> na semana e <span class="mono">\d+<\/span> no domingo/);
+  assert.match(h, /na semana e <span class="mono">\d+<\/span> no domingo/);
+  assert.match(eq, /Folga de [a-zç]+: [a-zç]+ · \d+ no mês|Folgas em [a-zç]+: \d+/);
+  assert.match(ini, /Em [a-zç]+: <span class="mono">\d+<\/span> folga/);
 });
