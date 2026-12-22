@@ -52,6 +52,16 @@ test('2027 inteiro: domingo trabalhado = 2 folgas, domingo de folga = 1, nunca d
   }
 });
 
+test('semana de 18/01: Eric folga sábado 23/01 e Leilane fica com terça e quinta (resto igual)', () => {
+  const E = montar({}, { turma_domingo_par: 'B', referencia: '2026-12-14' });
+  const fol = (id) => semana('2027-01-18').slice(0, 6).filter((d) => E.status(id, d) === 'F').map((d) => d.getDay());
+  assert.deepEqual(fol(3), [2, 4]);
+  assert.deepEqual(fol(4), [3, 5]);
+  assert.deepEqual(fol(5), [6]);
+  assert.deepEqual(fol(6), [1]);
+  for (const d of semana('2027-01-18').slice(0, 6)) assert.equal(FUNCS.filter((f) => E.status(f.id, d) === 'F').length, 1);
+});
+
 test('sorteio é sempre o mesmo para a mesma semana e muda de uma semana para outra', () => {
   const a = montar(), b = montar();
   const mapa = (E, seg) => semana(seg).slice(0, 6).map((d) => FUNCS.filter((f) => E.status(f.id, d) === 'F').map((f) => f.id).join()).join('|');
