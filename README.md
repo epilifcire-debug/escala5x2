@@ -173,6 +173,12 @@ Em Equipe → Horários e regras: "Quando folgar" (pessoa) e "Fica no intermedi�
 - Férias: o intermediário sugerido é 13:00–19:00, e a tela mostra os horários das turmas que valem hoje.
 - Folha da escala: o mês atual sai de hoje até o fim do mês (com o período no título); traz os domingos de folga e de extra de cada pessoa e avisa que a folga é rotativa (quando o mês repete o anterior e quando muda).
 
+## Precisa de folguista (v0.12.0, 23/12/2026)
+
+- Pedido do Eric (com o Rafael de férias em janeiro): nunca duas folgas no mesmo dia e no mínimo 3 pessoas trabalhando; com menos, o dia precisa de folguista.
+- `Escala.cobertura(d).falta`: quantas pessoas faltam no dia. Mínimo de segunda a sábado `cfg.minimo_dia` (3) e no domingo `cfg.minimo_domingo` (2, uma turma). Empresa fechada, feriado aberto e véspera ficam de fora (seguem a lista).
+- Quadro (Início, Escala e Equipe): o número do dia fica em vermelho com "+1" e a lista "Precisa de folguista" aparece embaixo. Folha impressa: linha em vermelho claro, aviso na coluna da direita e o total de dias no fim. Férias em Equipe: "Precisa de folguista" com os dias.
+
 ## Folgas do mês para o bot de WhatsApp (v0.11.1, 22/12/2026)
 
 - Rota só de leitura `GET /api/integracao/folgas?mes=AAAA-MM`, com `Authorization: Bearer <INTEGRACAO_TOKEN>`. Sem a variável (ou com menos de 32 caracteres), a rota responde 404.

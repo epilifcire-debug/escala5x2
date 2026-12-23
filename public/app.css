@@ -127,6 +127,8 @@ svg.i{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stro
 @media(max-width:560px){.board th.nm{width:88px;padding:0 8px;font-size:13px}}
 .board tr.cov td{color:var(--mut);height:36px}
 .board tr.cov td.low{color:var(--bad);font-weight:600}
+.board tr.cov sup.fgs{font-size:.7em;margin-left:1px}
+.fg-lista{margin:8px 0 0;font-size:.9rem;color:var(--bad)}.fg-lista b{font-weight:600}
 .legend{display:flex;flex-wrap:wrap;gap:8px 18px;font-size:13px;color:var(--mut);margin-top:12px}
 .legend i{display:inline-block;width:18px;height:14px;border-radius:3px;border:1px solid var(--line);vertical-align:-2px;margin-right:6px}
 .segc{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--sf)}
@@ -286,6 +288,8 @@ animation:painel-entra .9s cubic-bezier(.65,0,.35,1) both}
 .fl-pe{display:flex;justify-content:space-between;margin-top:2.5mm;padding-top:1.5mm;border-top:.2mm solid #9aa3ad;font-size:7pt;color:#444}
 .fl .vz{padding:6mm 0;color:#444}
 .fl-tab td.v{font-family:"IBM Plex Sans",system-ui,sans-serif;font-weight:600;background:#e9eef6}
+.fl-tab tr.fg>th,.fl-tab tr.fg>td.ob{background:#fde8e8}
+.fl-fg{color:#b00020}
 .fl-tab td.c{text-decoration:underline dotted;text-underline-offset:.6mm}
 /* Folha de ponto (v0.9.0): uma página A4 por funcionário. */
 .fl.pt{break-after:page;page-break-after:always}

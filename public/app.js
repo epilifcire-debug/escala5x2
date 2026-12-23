@@ -341,9 +341,12 @@ function board(start, days, compact) {
     const lbl = `${esc(f.nome)}, ${fmt(d)}: ${desc}${hr ? `, das ${hr[0]} às ${hr[1]}` : ''}`;
     return `<td class="${c}${c === 'F' ? ' hatch' : ''}${col}${hr ? ' bhr' : ''}" aria-label="${lbl}">${txt}${hr ? `<span class="bh mono">${hr[0]}<br>${hr[1]}</span>` : ''}</td>`;
   }).join('')}</tr>`).join('');
-  const cov = `<tr class="cov"><th class="nm mut">Na escala</th>${ds.map((d) => { const c = E.cobertura(d); return `<td class="mono ${c.baixa ? 'low' : ''}">${c.n}</td>`; }).join('')}</tr>`;
+  // Precisa de folguista (v0.12.0): dia com menos gente que o mínimo (seg a sáb 3, domingo 2) fica em vermelho e entra na lista embaixo.
+  const cov = `<tr class="cov"><th class="nm mut">Na escala</th>${ds.map((d) => { const c = E.cobertura(d); return `<td class="mono ${c.baixa || c.falta ? 'low' : ''}"${c.falta ? ` aria-label="${c.n} na escala, precisa de folguista"` : ''}>${c.n}${c.falta ? '<sup class="fgs">+' + c.falta + '</sup>' : ''}</td>`; }).join('')}</tr>`;
   if (!ativos().length) return `<div class="panel"><p class="mut">Ainda não há funcionários cadastrados.${gestao() ? ' Cadastre a equipe em <a href="#equipe">Equipe</a>.' : ''}</p></div>`;
-  return `<div class="board"><table style="min-width:${120 + days * 27}px"><thead><tr><th class="nm"></th>${th}</tr></thead><tbody>${rows}${cov}</tbody></table></div>`;
+  const fg = ds.filter((d) => E.cobertura(d).falta);
+  const fgTxt = fg.length ? `<p class="fg-lista"><b>Precisa de folguista</b>: ${fg.map((d) => `<span class="mono">${WD[d.getDay()]} ${fmtCurto(d)}</span>`).join(', ')}</p>` : '';
+  return `<div class="board"><table style="min-width:${120 + days * 27}px"><thead><tr><th class="nm"></th>${th}</tr></thead><tbody>${rows}${cov}</tbody></table></div>${fgTxt}`;
 }
 const H = () => E.horariosEm(hoje());
 /* Carga do dia (v0.10.4, limite do RH): a maior entre as turmas A e B que valem hoje, em minutos, e o intermediário não passa dela. */
@@ -891,14 +894,15 @@ function painelFerias() {
     for (let d = fromIso(r.inicio); iso(d) <= r.fim; d = addD(d, 1)) {
       for (const [id, tu] of E.coberturaFerias(d)) if (tu === f.turma) cob.set(id, (cob.get(id) || 0) + 1);
       if (im && works(E.status(im.id, d)) && E.intermediario(im.id, d) && !E.cobre(im.id, d)) nInt++;
-      if (E.cobertura(d).baixa) baixos.push(d);
+      const cb = E.cobertura(d);
+      if (cb.baixa || cb.falta) baixos.push(d);
     }
     const partes = [];
     if (im && r.inter) partes.push(`${esc(first(im.nome))} faz o horário intermediário, das <span class="mono">${r.inter[0]}</span> às <span class="mono">${r.inter[1]}</span>, em <span class="mono">${nInt}</span> ${nInt === 1 ? 'dia' : 'dias'} de segunda a sábado.`);
     if (cob.size) partes.push(`Nos dias em que a turma ${f.turma} fica sem ninguém, ${[...cob].map(([id, n]) => `${esc(first(func(id).nome))} cobre <span class="mono">${n}</span> ${n > 1 ? 'dias' : 'dia'}`).join(' e ')} no horário da turma ${f.turma}.`);
     else if (!im) partes.push(`Sem substituto: ninguém da turma ${outra} muda de horário.`);
     if (im && !r.inter) partes.push(`Nos outros dias ${esc(first(im.nome))} fica no horário da turma ${im.turma}.`);
-    if (baixos.length) partes.push(`Ainda com gente de menos: ${baixos.slice(0, 6).map((d) => `<span class="mono">${fmtCurto(d)}</span>${d.getDay() === 0 ? ' (domingo)' : ''}`).join(', ')}${baixos.length > 6 ? ` e mais ${baixos.length - 6}` : ''}.`);
+    if (baixos.length) partes.push(`Precisa de folguista: ${baixos.slice(0, 6).map((d) => `<span class="mono">${fmtCurto(d)}</span>${d.getDay() === 0 ? ' (domingo)' : ''}`).join(', ')}${baixos.length > 6 ? ` e mais ${baixos.length - 6}` : ''}.`);
     return partes.join(' ');
   };
   const linha = (r) => {

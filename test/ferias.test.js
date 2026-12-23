@@ -204,3 +204,19 @@ test('só substituta na folga (sem intermediário): Shirley faz a turma A na seg
   assert.match(m, /com Shirley substituindo na folga da turma A/);
   assert.doesNotMatch(m, /\(I\)|undefined|NaN/);
 });
+
+test('v0.12.0: dia com menos de 3 (seg a sáb) ou menos de 2 (domingo) precisa de folguista, na escala e na folha', () => {
+  const e = E();
+  const falta = (d) => e.cobertura(D(d)).falta;
+  assert.equal(falta('2027-01-11'), 1);   // segunda: Leilane folga, Rafael de férias, só Eric e Shirley
+  assert.equal(falta('2027-01-12'), 0);   // terça: Leilane, Eric e Shirley
+  assert.equal(falta('2027-01-24'), 1);   // domingo da turma A: só a Leilane
+  assert.equal(falta('2027-01-05'), 0);   // antes das férias: 3 trabalhando
+  assert.equal(falta('2027-01-20'), 0);   // feriado aberto segue a lista
+  assert.equal(falta('2027-01-01'), 0);   // empresa fechada
+  const html = Folha.montar(e, { ano: 2027, mes: 0, agora: new Date(2026, 11, 23), versao: 'v0.12.0' });
+  assert.match(html, /<tr class="seg fg"><th class="d"><span class="m">11<\/span>/);
+  assert.match(html, /Precisa de folguista<\/b>: falta 1 pessoa/);
+  assert.match(html, /<h3>Precisa de folguista<\/h3>/);
+  assert.doesNotMatch(html, /<tr class="[^"]*fg[^"]*"><th class="d"><span class="m">12<\/span>/);
+});
