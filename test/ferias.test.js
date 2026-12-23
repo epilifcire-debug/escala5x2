@@ -214,6 +214,10 @@ test('v0.12.0: dia com menos de 3 (seg a sáb) ou menos de 2 (domingo) precisa d
   assert.equal(falta('2027-01-05'), 0);   // antes das férias: 3 trabalhando
   assert.equal(falta('2027-01-20'), 0);   // feriado aberto segue a lista
   assert.equal(falta('2027-01-01'), 0);   // empresa fechada
+  // Sem ninguém de férias não marca, mesmo com só 2 no dia (semana com feriado fechado, por exemplo).
+  const sem = E([], { ajustes: [{ funcionario_id: 1, data: '2027-01-12', status: 'F' }] });
+  assert.equal(sem.cobertura(D('2027-01-12')).n, 2);
+  assert.equal(sem.cobertura(D('2027-01-12')).falta, 0);
   const html = Folha.montar(e, { ano: 2027, mes: 0, agora: new Date(2026, 11, 23), versao: 'v0.12.0' });
   assert.match(html, /<tr class="seg fg"><th class="d"><span class="m">11<\/span>/);
   assert.match(html, /Precisa de folguista<\/b>: falta 1 pessoa/);
