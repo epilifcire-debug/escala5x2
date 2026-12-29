@@ -1,5 +1,5 @@
 # Duas etapas para Gestão e Admin Master
-Status: programado e testado na branch `duas-etapas` (29/12/2026), sem publicar; falta a revisão do peixinho, o Eric testar no celular e ligar `obrigatoria`. Nível Leve do elefante-peixinho. Modelo: Técnica Gestão (`docs/projetos/duas-etapas.md` de lá).
+Status: programado e testado na branch `duas-etapas` (29/12/2026), sem publicar; revisado; falta o Eric testar no celular e ligar `obrigatoria`. Nível Leve do elefante-peixinho. Modelo: Técnica Gestão (`docs/projetos/duas-etapas.md` de lá).
 
 ## Problema e objetivo
 Quem descobre a senha de um gestor ou do Admin Master entra no app inteiro. Os papéis `master` e `gestor` ("admin" neste documento) passam a entrar com senha **e** código do Google Authenticator (TOTP). `funcionario` não muda. Pedido do Eric (29/12): todos os apps da Shard com OTP pelo Google Authenticator; regra dele: admin só com duas etapas, sem WhatsApp.
@@ -77,21 +77,9 @@ Vetores da RFC 6238 (unitário); R1–R8 pela API num Postgres local; suíte ant
 
 ## Andamento
 - Feito: servidor, telas (login, Conta, Usuários), testes unitários (RFC 6238), testes de tela (`test/telas.test.js`) e de API (`test/api/duasEtapas.api.test.js`, R1–R8, num Postgres 16 local), versão 0.13.0, README.
-- Falta: revisão do peixinho (abaixo); teste em navegador de verdade em 375 px (não havia navegador nesta máquina); aparelho real (botão "Abrir no autenticador" no Android e no iPhone); publicar; o Eric cadastrar e depois ligar `obrigatoria`.
+- Falta: teste em navegador de verdade em 375 px (não havia navegador nesta máquina); aparelho real (botão "Abrir no autenticador" no Android e no iPhone); publicar; o Eric cadastrar e depois ligar `obrigatoria`.
 - Memória (medir.mjs, banco de teste): parado 83 MB (main: 81 MB); pico 135 MB em `/app.js` (main: 136 MB); nada sobra depois de 300 pedidos.
 
 ## Revisão do peixinho
-**Pendente.** Nesta sessão não havia como abrir um subagente sem memória da conversa (sem ferramenta de subagente e o `claude` do terminal sem login). Pedido pronto para colar num chat novo:
-
-> Você nunca viu este projeto. Leia `docs/projetos/duas-etapas.md` do repositório escala5x2 (branch `duas-etapas`) e o código citado nele (`server.js`, `lib/duasEtapas.js`, `db/schema.sql`, `public/app.js`). Não altere nenhum arquivo. Seu papel: dá para entender e construir só com isto? O que quebra (permissão, perda de dados, repetição, falha externa, celular, internet ruim, alguém trancado para fora)? O que dá para reaproveitar ou cortar? Liste só problemas reais, do mais grave ao menos grave: trecho, o que acontece de errado e correção sugerida. Marque cada um: BLOQUEIA, IMPORTANTE ou DETALHE. Se não houver problema, diga isso.
-
-Conferido pelo elefante enquanto programava (não substitui o peixinho), com teste:
-- Gestor com 10 erros contados não conseguia cadastrar o celular novo depois de zerado (o limite de 15 min valia também para o primeiro código; achado pelo teste de API) → zerar apaga os erros da pessoa.
-- Dois pedidos ao mesmo tempo com o mesmo código → só um entra (trava por pessoa + `ultimo_passo`), com teste.
-
-## Diferenças do Técnica
-- Marca da segunda etapa no JWT (o Escala não tem tabela de sessões).
-- Sem rota de recuperação de senha com autenticador + reserva: o Escala não tem recuperação; quem esquece pede ao Master a provisória, que também passa pelo código.
-- QR desenhado no servidor (`qr_svg` na resposta), porque o front não tem build.
-- O "Senha incorreta" do cadastro pela Conta usa o limite por IP que o login já tinha (em memória); a segunda etapa é contada no banco.
-- Zerar apaga também os erros contados (achado acima).
+Um peixinho geral, 29/12: nada bloqueia. Conferiu R1–R8 no código e rodou `npm test` (106) e os testes de API (16) num Postgres local.
+- MENOR: a senha provisória é sempre `123mudar`. Zerar as duas etapas e redefinir a senha juntos deixa quem souber o login cadastrar o próprio celular antes do dono. Já existia; fica registrado para não fazer as duas coisas juntas até a provisória virar aleatória.
