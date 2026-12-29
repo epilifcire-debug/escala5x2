@@ -40,6 +40,7 @@ function rodar(est) {
     VERSAO: 'v0.7.0',
     fetch: async (url, opt = {}) => {
       chamadas.push([opt.method, url, opt.body]);
+      if (est.respostas && url in est.respostas) { const x = est.respostas[url]; return { ok: !x.erro, status: x.erro ? 400 : 200, json: async () => x }; }
       if (est.trocar && url !== '/api/me/senha' && url !== '/api/login' && url !== '/api/logout') return { ok: false, status: 403, json: async () => ({ erro: 'Crie sua nova senha para continuar.', trocar_senha: true }) };
       if (String(url).startsWith('/api/ponto?')) return { ok: true, status: 200, json: async () => est.ponto || { agora: { ms: Date.now(), data: Ponto.dataBR(Date.now()), hora: Ponto.horaBR(Date.now()) }, batidas: [], ajustes: [] } };
       return { ok: true, status: 200, json: async () => (url === '/api/estado' ? est : url === '/api/usuarios' ? (est.usuarios || []) : url === '/api/login' ? { ok: true, trocar_senha: !!est.trocar } : { ok: true }) };
@@ -386,4 +387,78 @@ test('v0.11.0: com folgas sorteadas a partir do mês que vem, as telas mostram a
   assert.match(h, /na semana e <span class="mono">\d+<\/span> no domingo/);
   assert.match(eq, /Folga de [a-zç]+: [a-zç]+ · \d+ no mês|Folgas em [a-zç]+: \d+/);
   assert.match(ini, /Em [a-zç]+: <span class="mono">\d+<\/span> folga/);
+});
+
+test('v0.13.0: duas etapas no login: depois da senha, o mesmo card pede o código; o pedido avisa que o app tem a tela', async () => {
+  const est = Object.assign(estado(gestor, []), { respostas: { '/api/login': { ok: true, etapa: 'codigo' }, '/api/etapa/confirmar': { ok: true, trocar_senha: true } } });
+  const { ctx, ouvintes, chamadas, els } = rodar(est);
+  comFormData(ctx);
+  ctx.location.hash = '#login';
+  await ouvintes['w:hashchange']();
+  await ouvintes.submit({ target: formulario('fLogin', { login: 'eric', senha: 'x123456' }), preventDefault() {} });
+  const login = chamadas.find(([m, u]) => m === 'POST' && u === '/api/login');
+  assert.equal(JSON.parse(login[2]).etapas, true, 'app novo avisa o servidor que tem a tela do código');
+  const h = els['#app'].innerHTML;
+  assert.match(h, /Confirme que é você/);
+  assert.match(h, /class="otp-campo mono" inputmode="numeric" autocomplete="one-time-code"/);
+  assert.match(h, /Usar código de reserva/);
+  assert.match(h, /auth-card/, 'mesmo card do login');
+  assert.match(h, /v0\.7\.0/, 'versão continua no card');
+  // código com menos de 6 números: avisa e não chama a API
+  await ouvintes.submit({ target: formulario('fCodigo', { codigo: '123' }), preventDefault() {} });
+  assert.ok(!chamadas.some(([, u]) => u === '/api/etapa/confirmar'));
+  await ouvintes.submit({ target: formulario('fCodigo', { codigo: '123456' }), preventDefault() {} });
+  const c = chamadas.find(([m, u]) => m === 'POST' && u === '/api/etapa/confirmar');
+  assert.deepEqual(JSON.parse(c[2]), { codigo: '123456' });
+  assert.equal(ctx.location.hash.replace('#', ''), 'novasenha', 'senha provisória: depois do código, a tela de nova senha');
+});
+
+test('v0.13.0: cadastro logo depois da senha mostra QR, botão do autenticador, chave e depois os códigos de reserva', async () => {
+  const est = Object.assign(estado(gestor, []), { respostas: {
+    '/api/login': { ok: true, etapa: 'cadastrar' },
+    '/api/duas-etapas/iniciar': { endereco: 'otpauth://totp/Escala%205x2%3Aeric?secret=ABCDEFGHIJKLMNOP&issuer=Escala%205x2', chave: 'ABCDEFGHIJKLMNOP', qr_svg: '<svg id="qrteste"></svg>' },
+    '/api/duas-etapas/ativar': { ok: true, reserva: ['ABCDE-23456', 'FGHJK-78923'], trocar_senha: false }
+  } });
+  const { ctx, ouvintes, chamadas, els } = rodar(est);
+  comFormData(ctx);
+  ctx.location.hash = '#login';
+  await ouvintes['w:hashchange']();
+  await ouvintes.submit({ target: formulario('fLogin', { login: 'eric', senha: 'x123456' }), preventDefault() {} });
+  await new Promise((r) => setImmediate(r));
+  assert.ok(chamadas.some(([m, u]) => m === 'POST' && u === '/api/duas-etapas/iniciar'));
+  const box = els['#cadBox'].innerHTML;
+  assert.match(box, /<svg id="qrteste">/);
+  assert.match(box, /href="otpauth:\/\/totp\/Escala%205x2%3Aeric\?secret=ABCDEFGHIJKLMNOP&amp;issuer=Escala%205x2">Abrir no autenticador/);
+  assert.match(box, /ABCD EFGH IJKL MNOP/);
+  await ouvintes.submit({ target: formulario('fAtivar', { codigo: '654321' }), preventDefault() {} });
+  const h = els['#app'].innerHTML;
+  assert.match(h, /Guarde os códigos de reserva/);
+  assert.match(h, /ABCDE-23456/);
+  assert.match(h, /Já guardei, entrar/);
+  assert.doesNotMatch(h, /Voltar para a senha/, 'com os códigos na tela, não dá para voltar e perder');
+});
+
+test('v0.13.0: Conta da gestão tem o cartão das duas etapas; Usuários tem Zerar só para admin que cadastrou', async () => {
+  const est = Object.assign(estado(Object.assign({ cadastrado: true }, gestor), []), {
+    respostas: { '/api/duas-etapas': { ativo: true, reserva: 5, modo: 'opcional' } },
+    usuarios: [
+      { id: 1, nome: 'Eric Filipe', login: 'eric', papel: 'master', ativo: true, duas_etapas: true },
+      { id: 2, nome: 'Gil Gestor', login: 'gil', papel: 'gestor', ativo: true, duas_etapas: true },
+      { id: 3, nome: 'Ana Gestora', login: 'ana', papel: 'gestor', ativo: true, duas_etapas: false },
+      { id: 10, nome: 'Leilane', login: 'leilane', papel: 'funcionario', funcionario_id: 1, ativo: true, duas_etapas: false }
+    ]
+  });
+  const { ir, els } = rodar(est);
+  const conta = await ir('conta');
+  assert.match(conta, /Duas etapas/);
+  await new Promise((r) => setImmediate(r));
+  assert.match(els['#deInfo'].innerHTML, /Restam 5 códigos de reserva/);
+  assert.match(els['#deInfo'].innerHTML, /Trocar celular ou códigos/);
+  const us = await ir('usuarios');
+  assert.match(us, /data-zerar="2"/);
+  assert.doesNotMatch(us, /data-zerar="1"/, 'nas próprias não');
+  assert.doesNotMatch(us, /data-zerar="3"/);
+  assert.doesNotMatch(us, /data-zerar="10"/);
+  const func = rodar(estado(leilane, []));
+  assert.doesNotMatch(await func.ir('conta'), /Duas etapas/, 'funcionário não muda');
 });

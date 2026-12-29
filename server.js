@@ -10,6 +10,8 @@ const { Pool } = require('pg');
 const Escala = require('./lib/escala');
 const Senha = require('./lib/senha');
 const Ponto = require('./lib/ponto');
+const D2 = require('./lib/duasEtapas');
+const { renderSVG } = require('uqr');
 const pkg = require('./package.json');
 
 const VERSAO = `v${pkg.version}`;
@@ -22,6 +24,10 @@ const PUB = path.join(__dirname, 'public');
 
 if (!process.env.DATABASE_URL) { console.error('Falta DATABASE_URL.'); process.exit(1); }
 if (JWT_SECRET.length < 32) { console.error('JWT_SECRET precisa ter pelo menos 32 caracteres.'); process.exit(1); }
+// Duas etapas para gestão e Admin Master: opcional (padrão), obrigatoria ou desligada (saída de emergência).
+const DUAS_ETAPAS = D2.lerModo(process.env.DUAS_ETAPAS);
+if (!DUAS_ETAPAS) { console.error('DUAS_ETAPAS aceita só: opcional, obrigatoria ou desligada.'); process.exit(1); }
+const COOKIE_ETAPA = 'escala_etapa';
 
 // SSL: aceita ?ssl=true ou ?sslmode=require na URL (ou DATABASE_SSL=true) sem exigir certificado verificado.
 function conexao(url) {
@@ -102,20 +108,28 @@ app.param('data', (req, res, next, v) => (Escala.isIso(v) ? next() : res.status(
 app.param('mes', (req, res, next, v) => (Escala.isMes(v) ? next() : res.status(404).json({ erro: 'Mês inválido.' })));
 
 /* ---------- sessão ---------- */
-function abrirSessao(res, u) {
-  const token = jwt.sign({ uid: u.id, v: u.sessao_v || 0 }, JWT_SECRET, { expiresIn: '30d' });
+// de: a sessão nasceu com a segunda etapa (duas etapas). Vai assinada dentro do JWT, não dá para forjar.
+function abrirSessao(res, u, de = false) {
+  const token = jwt.sign({ uid: u.id, v: u.sessao_v || 0, ...(de ? { de: 1 } : {}) }, JWT_SECRET, { expiresIn: '30d' });
   res.cookie(COOKIE, token, { httpOnly: true, sameSite: 'lax', secure: PROD, maxAge: 30 * 864e5, path: '/' });
 }
+// Colunas { cadastrado } de uma consulta com usuarios u.
+const CADASTRADO = 'EXISTS (SELECT 1 FROM duas_etapas d WHERE d.usuario_id = u.id AND d.ativo_em IS NOT NULL) AS cadastrado';
+// Admin cobrado: gestão ou master que já cadastrou, ou qualquer um deles com a exigência ligada.
+const cobrado = (u) => (u.papel === 'gestor' || u.papel === 'master') && DUAS_ETAPAS !== 'desligada' && (u.cadastrado || DUAS_ETAPAS === 'obrigatoria');
 async function usuarioDaSessao(req) {
   const t = req.cookies[COOKIE];
   if (!t) return null;
   try {
-    const { uid, v } = jwt.verify(t, JWT_SECRET);
-    const { rows } = await q(`SELECT u.id, u.nome, u.login, u.email, u.papel, u.funcionario_id, u.sessao_v, u.trocar_senha FROM usuarios u
+    const { uid, v, de } = jwt.verify(t, JWT_SECRET);
+    const { rows } = await q(`SELECT u.id, u.nome, u.login, u.email, u.papel, u.funcionario_id, u.sessao_v, u.trocar_senha, ${CADASTRADO} FROM usuarios u
       LEFT JOIN funcionarios f ON f.id = u.funcionario_id
       WHERE u.id=$1 AND u.ativo AND (u.papel <> 'funcionario' OR f.ativo IS NOT FALSE)`, [uid]);
     const u = rows[0];
     if (!u || (v || 0) !== u.sessao_v) return null;
+    // Toda rota passa por aqui: admin cobrado sem a segunda etapa não tem sessão (ligar "obrigatoria" derruba as antigas).
+    if (cobrado(u) && de !== 1) return null;
+    u.de = de === 1;
     delete u.sessao_v;
     return u;
   } catch { return null; }
@@ -160,11 +174,19 @@ app.post('/api/login', async (req, res, next) => {
     const confere = await bcrypt.compare(senha, u ? u.senha_hash : HASH_FALSO);
     if (!u || !confere) { falhou(ip); return res.status(401).json({ erro: 'Usuário ou senha não conferem.' }); }
     tentativas.delete(ip);
+    const st = (await q(`SELECT ${CADASTRADO} FROM usuarios u WHERE u.id=$1`, [u.id])).rows[0];
+    if (cobrado({ ...u, ...st })) {
+      // Senha certa de admin cobrado não abre sessão: abre a etapa do código (ou do cadastro).
+      if (req.body.etapas !== true) return res.status(400).json({ erro: 'Feche e abra o app para atualizar antes de entrar.' }); // app antigo, sem a tela do código
+      const etapa = st.cadastrado ? 'codigo' : 'cadastrar';
+      await novaEtapa(res, u, etapa);
+      return res.json({ ok: true, etapa });
+    }
     abrirSessao(res, u);
     res.json({ ok: true, trocar_senha: !!u.trocar_senha });
   } catch (e) { next(e); }
 });
-app.post('/api/logout', (req, res) => { res.clearCookie(COOKIE, { path: '/' }); res.json({ ok: true }); });
+app.post('/api/logout', (req, res) => { res.clearCookie(COOKIE, { path: '/' }); res.clearCookie(COOKIE_ETAPA, { path: '/' }); res.json({ ok: true }); });
 
 app.put('/api/me/senha', exigir(), async (req, res, next) => {
   try {
@@ -179,10 +201,173 @@ app.put('/api/me/senha', exigir(), async (req, res, next) => {
     }
     // sessao_v+1 encerra as outras sessões; esta ganha um cookie novo.
     const r = await q('UPDATE usuarios SET senha_hash=$1, trocar_senha=FALSE, sessao_v=sessao_v+1 WHERE id=$2 RETURNING id, sessao_v', [await bcrypt.hash(String(nova), 10), req.u.id]);
-    abrirSessao(res, r.rows[0]);
+    abrirSessao(res, r.rows[0], req.u.de); // a sessão nova mantém a segunda etapa: trocar a senha não derruba o admin
     res.json({ ok: true });
   } catch (e) { next(e); }
 });
+
+/* ---------- duas etapas (Google Authenticator) para gestão e Admin Master ----------
+ * Ver docs/projetos/duas-etapas.md. Segredo e códigos nunca vão para o log. */
+class ErroHttp extends Error { constructor(status, msg) { super(msg); this.status = status; } }
+const ENTRE_DE_NOVO = () => new ErroHttp(400, 'O tempo acabou. Entre de novo com a sua senha.');
+const ERRADO = () => new ErroHttp(400, 'Código incorreto ou já usado. Espere o próximo código.');
+const sha = (t) => crypto.createHash('sha256').update(String(t)).digest('hex');
+const hashReserva = (uid, codigo) => crypto.createHmac('sha256', JWT_SECRET).update(`reserva:${uid}:${codigo}`).digest('base64url');
+const cookieEtapa = (res, token, maxAge) => res.cookie(COOKIE_ETAPA, token, { httpOnly: true, sameSite: 'lax', secure: PROD, maxAge, path: '/' });
+// Rota que pode lançar ErroHttp: a mensagem vai para a tela com o status certo.
+const rota = (fn) => async (req, res, next) => {
+  try { await fn(req, res); } catch (e) { if (e instanceof ErroHttp) return res.status(e.status).json({ erro: e.message }); next(e); }
+};
+// Transação: confirma o que fn gravou, mesmo quando fn devolve "errou" (a contagem de erros fica no banco). Só desfaz se lançar.
+async function tx(fn) {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const r = await fn((sql, p) => client.query(sql, p));
+    await client.query('COMMIT');
+    return r;
+  } catch (err) { await client.query('ROLLBACK').catch(() => {}); throw err; }
+  finally { client.release(); }
+}
+async function novaEtapa(res, u, tipo) {
+  const token = crypto.randomBytes(32).toString('base64url');
+  await q('DELETE FROM etapas_pendentes WHERE expira_em < now()');
+  await q(`INSERT INTO etapas_pendentes (token_hash, usuario_id, sessao_v, tipo, expira_em) VALUES ($1,$2,$3,$4, now() + interval '10 minutes')`, [sha(token), u.id, u.sessao_v, tipo]);
+  cookieEtapa(res, token, 10 * 60e3);
+}
+// Etapa aberta por este navegador depois da senha certa, travada até o fim da transação.
+async function lerEtapa(cq, req, tipo) {
+  const t = req.cookies[COOKIE_ETAPA];
+  if (!t || t.length > 100) return null;
+  return (await cq(`SELECT e.token_hash, u.id, u.login, u.sessao_v, u.trocar_senha FROM etapas_pendentes e JOIN usuarios u ON u.id = e.usuario_id
+    WHERE e.token_hash=$1 AND e.tipo=$2 AND e.expira_em > now() AND e.tentativas < 5 AND e.sessao_v = u.sessao_v AND u.ativo
+      AND u.papel IN ('gestor','master') FOR UPDATE OF e`, [sha(t), tipo])).rows[0] || null;
+}
+const errouEtapa = (cq, e) => cq('UPDATE etapas_pendentes SET tentativas = tentativas + 1 WHERE token_hash=$1', [e.token_hash]);
+// Trava a pessoa (pedidos ao mesmo tempo não passam do limite nem usam o mesmo código) e devolve o cadastro dela.
+async function travarCadastro(cq, uid) {
+  await cq('SELECT pg_advisory_xact_lock(hashtext($1))', [`2fa:${uid}`]);
+  return (await cq('SELECT segredo, segredo_novo, novo_de, ativo_em, ultimo_passo FROM duas_etapas WHERE usuario_id=$1', [uid])).rows[0] || null;
+}
+// Confere o código do autenticador e conta o erro no banco. Quem chama devolve sem lançar, para a contagem ficar gravada.
+async function conferirAutenticador(cq, uid, cifrado, codigo, ultimo) {
+  const n = (await cq(`SELECT count(*) FILTER (WHERE criado_em > now() - interval '15 minutes')::int AS curto, count(*)::int AS longo
+    FROM tentativas_2fa WHERE usuario_id=$1 AND criado_em > now() - interval '24 hours'`, [uid])).rows[0];
+  if (n.curto >= 10 || n.longo >= 30) throw new ErroHttp(429, 'Muitos códigos errados. Use um código de reserva ou tente mais tarde.');
+  let segredo;
+  try { segredo = D2.decifrar(cifrado, uid, JWT_SECRET); }
+  catch { throw new ErroHttp(409, 'O cadastro do autenticador não abre mais porque a chave do servidor mudou. Peça para o Admin Master zerar as suas duas etapas.'); } // JWT_SECRET trocado
+  const passo = D2.conferirTotp(segredo, codigo, Number(ultimo));
+  if (passo === null) {
+    await cq("DELETE FROM tentativas_2fa WHERE usuario_id=$1 AND criado_em < now() - interval '24 hours'", [uid]);
+    await cq('INSERT INTO tentativas_2fa (usuario_id) VALUES ($1)', [uid]);
+  }
+  return passo;
+}
+const usarReserva = async (cq, uid, codigo) => (await cq('UPDATE codigos_reserva SET usado_em=now() WHERE usuario_id=$1 AND codigo_hash=$2 AND usado_em IS NULL',
+  [uid, hashReserva(uid, D2.limparReserva(codigo))])).rowCount === 1;
+async function usarAutenticador(cq, uid, codigo) {
+  const d = await travarCadastro(cq, uid);
+  if (!d || !d.ativo_em) return false;
+  const passo = await conferirAutenticador(cq, uid, d.segredo, codigo, d.ultimo_passo);
+  if (passo === null) return false;
+  await cq('UPDATE duas_etapas SET ultimo_passo=$2 WHERE usuario_id=$1', [uid, passo]);
+  return true;
+}
+// 6 números: autenticador. Qualquer outra coisa: código de reserva.
+function segundaEtapa(cq, uid, codigo) {
+  const v = D2.limparReserva(codigo);
+  return /^\d{6}$/.test(v) ? usarAutenticador(cq, uid, v) : usarReserva(cq, uid, v);
+}
+async function gerarReserva(cq, uid) {
+  const lista = Array.from({ length: 8 }, D2.novaReserva);
+  await cq('DELETE FROM codigos_reserva WHERE usuario_id=$1', [uid]);
+  await cq('INSERT INTO codigos_reserva (usuario_id, codigo_hash) SELECT $1, unnest($2::text[])', [uid, lista.map((x) => hashReserva(uid, x))]);
+  return lista.map((x) => `${x.slice(0, 5)}-${x.slice(5)}`);
+}
+// Sessão de gestão ou master (para o cadastro pela Conta). A senha provisória para aqui, como no resto do app.
+async function sessaoAdmin(req) {
+  const u = await usuarioDaSessao(req);
+  if (!u) throw new ErroHttp(401, 'Entre de novo para continuar.');
+  if (u.trocar_senha) throw new ErroHttp(403, 'Crie sua nova senha para continuar.');
+  if (!ehGestao(u)) throw new ErroHttp(403, 'Só a gestão e o Admin Master usam as duas etapas.');
+  return u;
+}
+
+// Página recarregada entre a senha e o código: a tela volta para o passo certo.
+app.get('/api/etapa', rota(async (req, res) => {
+  const etapa = await tx(async (cq) => ((await lerEtapa(cq, req, 'codigo')) ? 'codigo' : (await lerEtapa(cq, req, 'cadastrar')) ? 'cadastrar' : null));
+  res.set('Cache-Control', 'no-store').json({ etapa });
+}));
+app.post('/api/etapa/confirmar', rota(async (req, res) => {
+  const codigo = String((req.body && req.body.codigo) || '').slice(0, 40);
+  const r = await tx(async (cq) => {
+    const e = await lerEtapa(cq, req, 'codigo');
+    if (!e) throw ENTRE_DE_NOVO();
+    if (!(await segundaEtapa(cq, e.id, codigo))) { await errouEtapa(cq, e); return null; }
+    await cq('DELETE FROM etapas_pendentes WHERE token_hash=$1', [e.token_hash]);
+    return e;
+  });
+  if (!r) throw ERRADO();
+  abrirSessao(res, r, true);
+  res.clearCookie(COOKIE_ETAPA, { path: '/' });
+  res.json({ ok: true, trocar_senha: !!r.trocar_senha });
+}));
+// Começa o cadastro: logo depois da senha (etapa "cadastrar") ou pela Conta, com a senha e, se já houver, o código atual.
+app.post('/api/duas-etapas/iniciar', rota(async (req, res) => {
+  const b = req.body || {};
+  const pendente = await tx((cq) => lerEtapa(cq, req, 'cadastrar'));
+  const quem = pendente || await sessaoAdmin(req);
+  if (!pendente) {
+    if (bloqueado(req.ip)) throw new ErroHttp(429, 'Muitas tentativas. Espere alguns minutos e tente de novo.');
+    const { rows } = await q('SELECT senha_hash FROM usuarios WHERE id=$1', [quem.id]);
+    if (!(await bcrypt.compare(String(b.senha || ''), rows[0].senha_hash))) { falhou(req.ip); throw new ErroHttp(400, 'Senha incorreta.'); }
+  }
+  const de = pendente ? pendente.token_hash : null;
+  const segredo = await tx(async (cq) => {
+    const d = await travarCadastro(cq, quem.id);
+    if (d && d.ativo_em) {
+      if (pendente) throw ENTRE_DE_NOVO(); // cadastrou por outro aparelho enquanto isto estava aberto
+      // desligada: saída de quem perdeu o celular e a reserva; a senha basta para cadastrar outro
+      if (DUAS_ETAPAS !== 'desligada' && !(await segundaEtapa(cq, quem.id, String(b.codigo || '').slice(0, 40)))) return null;
+    }
+    // a página recarregou no meio (ida ao autenticador): mesma etapa, mesmo QR
+    if (de && d && d.segredo_novo && d.novo_de === de) return D2.decifrar(d.segredo_novo, quem.id, JWT_SECRET);
+    const novo = D2.novoSegredo();
+    await cq(`INSERT INTO duas_etapas (usuario_id, segredo_novo, novo_de) VALUES ($1,$2,$3)
+      ON CONFLICT (usuario_id) DO UPDATE SET segredo_novo=EXCLUDED.segredo_novo, novo_de=EXCLUDED.novo_de`, [quem.id, D2.cifrar(novo, quem.id, JWT_SECRET), de]);
+    return novo;
+  });
+  if (!segredo) throw ERRADO();
+  const endereco = D2.enderecoOtp(segredo, quem.login);
+  res.set('Cache-Control', 'no-store').json({ endereco, chave: D2.base32(segredo), qr_svg: renderSVG(endereco, { border: 2 }) });
+}));
+app.post('/api/duas-etapas/ativar', rota(async (req, res) => {
+  const codigo = D2.limparReserva(req.body && req.body.codigo);
+  const r = await tx(async (cq) => {
+    const pendente = await lerEtapa(cq, req, 'cadastrar');
+    const quem = pendente || await sessaoAdmin(req);
+    const d = await travarCadastro(cq, quem.id);
+    if (!d || !d.segredo_novo || d.novo_de !== (pendente ? pendente.token_hash : null) || (pendente && d.ativo_em)) throw ENTRE_DE_NOVO();
+    const passo = await conferirAutenticador(cq, quem.id, d.segredo_novo, codigo, 0);
+    if (passo === null) { if (pendente) await errouEtapa(cq, pendente); return null; }
+    await cq('UPDATE duas_etapas SET segredo=segredo_novo, segredo_novo=NULL, novo_de=NULL, ativo_em=now(), ultimo_passo=$2 WHERE usuario_id=$1', [quem.id, passo]);
+    // sessao_v+1 derruba as outras sessões e etapas; esta ganha um cookie novo, já com a segunda etapa.
+    const u = (await cq('UPDATE usuarios SET sessao_v=sessao_v+1 WHERE id=$1 RETURNING id, sessao_v, trocar_senha', [quem.id])).rows[0];
+    await cq('DELETE FROM etapas_pendentes WHERE usuario_id=$1', [quem.id]);
+    return { u, reserva: await gerarReserva(cq, quem.id) };
+  });
+  if (!r) throw ERRADO();
+  console.log(`Duas etapas ligadas: usuário ${r.u.id}.`);
+  abrirSessao(res, r.u, true);
+  res.clearCookie(COOKIE_ETAPA, { path: '/' });
+  res.set('Cache-Control', 'no-store').json({ ok: true, reserva: r.reserva, trocar_senha: !!r.u.trocar_senha });
+}));
+app.get('/api/duas-etapas', rota(async (req, res) => {
+  const u = await sessaoAdmin(req);
+  const n = (await q('SELECT count(*)::int AS n FROM codigos_reserva WHERE usuario_id=$1 AND usado_em IS NULL', [u.id])).rows[0].n;
+  res.json({ ativo: !!u.cadastrado, reserva: u.cadastrado ? n : 0, modo: DUAS_ETAPAS });
+}));
 
 /* ---------- estado da escala ---------- */
 // qq: pool (padrão) ou o client de uma transação, para ler com a trava já tomada.
@@ -763,7 +948,7 @@ app.put('/api/config', gestao, async (req, res, next) => {
 /* ---------- usuários (só Admin Master) ---------- */
 const master = exigir('master');
 app.get('/api/usuarios', master, async (req, res, next) => {
-  try { res.json((await q('SELECT id, nome, login, email, papel, funcionario_id, ativo FROM usuarios ORDER BY papel, nome')).rows); } catch (e) { next(e); }
+  try { res.json((await q(`SELECT u.id, u.nome, u.login, u.email, u.papel, u.funcionario_id, u.ativo, ${CADASTRADO.replace('AS cadastrado', 'AS duas_etapas')} FROM usuarios u ORDER BY u.papel, u.nome`)).rows); } catch (e) { next(e); }
 });
 app.post('/api/usuarios', master, async (req, res, next) => {
   try {
@@ -784,7 +969,21 @@ app.put('/api/usuarios/:id', master, async (req, res, next) => {
   try {
     const id = Number(req.params.id);
     const { ativo, senha, papel, redefinir } = req.body;
-    if (!(await q('SELECT 1 FROM usuarios WHERE id=$1', [id])).rowCount) return res.status(404).json({ erro: 'Usuário não encontrado.' });
+    const alvo = (await q('SELECT papel FROM usuarios WHERE id=$1', [id])).rows[0];
+    if (!alvo) return res.status(404).json({ erro: 'Usuário não encontrado.' });
+    // Zerar as duas etapas de outro admin (perdeu o celular e os códigos): apaga o cadastro e derruba as sessões dele.
+    if (req.body.zerar_duas_etapas === true) {
+      if (id === req.u.id) return res.status(403).json({ erro: 'Para trocar o seu autenticador, use a sua Conta.' });
+      if (alvo.papel !== 'gestor' && alvo.papel !== 'master') return res.status(400).json({ erro: 'Só a gestão e o Admin Master usam as duas etapas.' });
+      await tx(async (cq) => {
+        await cq('DELETE FROM duas_etapas WHERE usuario_id=$1', [id]);
+        await cq('DELETE FROM codigos_reserva WHERE usuario_id=$1', [id]);
+        await cq('DELETE FROM tentativas_2fa WHERE usuario_id=$1', [id]); // os erros eram do celular antigo: o cadastro novo começa do zero
+        await cq('UPDATE usuarios SET sessao_v=sessao_v+1 WHERE id=$1', [id]);
+      });
+      console.log(`Duas etapas zeradas: usuário ${id} por ${req.u.id}.`);
+      return res.json({ ok: true });
+    }
     if (id === req.u.id && (ativo === false || (papel && papel !== 'master'))) return res.status(400).json({ erro: 'Você não pode tirar o seu próprio acesso de Admin Master.' });
     // Redefinir: a senha vira a provisória (123mudar), as sessões abertas caem e a pessoa troca no próximo login.
     // (senha vem do app antigo, ainda em cache durante a atualização; também vira a provisória.)

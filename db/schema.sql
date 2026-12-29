@@ -242,3 +242,36 @@ INSERT INTO vesperas (data, nome) VALUES
   ('2027-12-24','Véspera de Natal'),
   ('2027-12-31','Véspera de Ano Novo')
 ON CONFLICT (data) DO NOTHING;
+
+-- Duas etapas (Google Authenticator) para Gestão e Admin Master (v0.13.0). Ver docs/projetos/duas-etapas.md.
+-- Só o servidor lê e grava. Nada aqui apaga ou transforma dado antigo.
+CREATE TABLE IF NOT EXISTS duas_etapas (
+  usuario_id   INT PRIMARY KEY REFERENCES usuarios(id) ON DELETE CASCADE,
+  segredo      TEXT,                        -- cifrado no servidor (AES-256-GCM)
+  segredo_novo TEXT,                        -- esperando o primeiro código; o antigo vale até lá
+  novo_de      TEXT,                        -- etapa que gerou o segredo_novo (nulo: veio da Conta); outra etapa não aproveita
+  ativo_em     TIMESTAMPTZ,
+  ultimo_passo BIGINT NOT NULL DEFAULT 0    -- o mesmo código não vale duas vezes
+);
+CREATE TABLE IF NOT EXISTS codigos_reserva (
+  usuario_id  INT NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE,
+  codigo_hash TEXT NOT NULL,
+  usado_em    TIMESTAMPTZ,
+  PRIMARY KEY (usuario_id, codigo_hash)
+);
+-- Senha certa, falta o código: vale 10 minutos, 5 erros e morre se a senha ou o acesso mudar (sessao_v).
+CREATE TABLE IF NOT EXISTS etapas_pendentes (
+  token_hash TEXT PRIMARY KEY,
+  usuario_id INT NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE,
+  sessao_v   INT NOT NULL,
+  tipo       TEXT NOT NULL CHECK (tipo IN ('codigo','cadastrar')),
+  tentativas INT NOT NULL DEFAULT 0,
+  expira_em  TIMESTAMPTZ NOT NULL
+);
+CREATE INDEX IF NOT EXISTS etapas_pendentes_usuario_idx ON etapas_pendentes (usuario_id);
+-- Erros do código do autenticador por pessoa (limite: 10 em 15 min, 30 em 24 h).
+CREATE TABLE IF NOT EXISTS tentativas_2fa (
+  usuario_id INT NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE,
+  criado_em  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS tentativas_2fa_idx ON tentativas_2fa (usuario_id, criado_em);

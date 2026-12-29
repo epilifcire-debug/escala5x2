@@ -108,7 +108,8 @@ As tabelas ficam no schema `escala5x2` (variável `DB_SCHEMA`), então o app pod
 | `DATABASE_URL` | Conexão do PostgreSQL |
 | `DB_SCHEMA` | Schema das tabelas (padrão `escala5x2`) |
 | `DATABASE_SSL` | `true` se o banco exigir SSL e a URL não tiver `sslmode=require` |
-| `JWT_SECRET` | Segredo das sessões, 32+ caracteres |
+| `JWT_SECRET` | Segredo das sessões, 32+ caracteres. Também cifra os cadastros das duas etapas: trocar invalida todos |
+| `DUAS_ETAPAS` | `opcional` (padrão), `obrigatoria` ou `desligada`. Ver "Duas etapas (v0.13.0)" |
 | `MASTER_NOME`, `MASTER_LOGIN`, `MASTER_EMAIL`, `MASTER_SENHA` | Admin Master criado no primeiro boot, se ainda não houver nenhum |
 
 Veja `.env.example`. Nunca envie o `.env` para o GitHub.
@@ -184,3 +185,16 @@ Em Equipe → Horários e regras: "Quando folgar" (pessoa) e "Fica no intermedi�
 - Rota só de leitura `GET /api/integracao/folgas?mes=AAAA-MM`, com `Authorization: Bearer <INTEGRACAO_TOKEN>`. Sem a variável (ou com menos de 32 caracteres), a rota responde 404.
 - Devolve, por pessoa da escala, as folgas de segunda a sábado, os domingos de folga e os dias de férias do mês (já com trocas e ajustes), mais os feriados fechados e as datas com lista. Cálculo em `Escala.resumoMes` (`lib/escala.js`), o mesmo das telas.
 - Quem usa: o Bot Agenda Point, que no último dia do mês manda as folgas do mês seguinte num grupo.
+
+## Duas etapas (v0.13.0, 29/12/2026)
+
+- Pedido do Eric: gestão e Admin Master entram com a senha **e** o código do Google Authenticator. Funcionário não muda. Projeto e regras R1 a R8: `docs/projetos/duas-etapas.md` (modelo: Técnica Gestão).
+- Variável `DUAS_ETAPAS`: `opcional` (padrão, também sem a variável) cobra o código só de quem já cadastrou; `obrigatoria` leva quem não cadastrou para o cadastro logo depois da senha; `desligada` é a saída de emergência (ninguém é cobrado). Outro valor: o app não sobe e diz por quê no log.
+- Primeiro acesso: entrar como sempre, abrir **Conta → Duas etapas → Ligar duas etapas**, digitar a senha, ler o QR no Google Authenticator (no próprio celular: **Abrir no autenticador** ou **Copiar chave**), digitar o código e guardar os 8 códigos de reserva (aparecem uma vez só). Depois de todos os admins cadastrarem, trocar a variável para `obrigatoria`.
+- Login: senha certa de admin cobrado não abre sessão; o mesmo card pede o código (ou um código de reserva). A sessão leva a marca da segunda etapa dentro do JWT; sem ela, sessão de admin cobrado não vale (ligar `obrigatoria` derruba as antigas). Senha provisória e troca de senha não pulam o código. App antigo em cache recebe "Feche e abra o app para atualizar antes de entrar."
+- Limites: 5 erros matam a etapa (volta para a senha); 10 erros em 15 min ou 30 em 24 h bloqueiam o autenticador da pessoa (contados no banco); o código de reserva continua valendo.
+- Trocar de celular: Conta → **Trocar celular ou códigos** (senha + código atual ou de reserva); o antigo vale até o novo ser confirmado e as reservas são trocadas. Perdeu celular e reservas: outro Master usa **Usuários → Zerar duas etapas**. Master único: `DUAS_ETAPAS=desligada`, entrar só com a senha, cadastrar o celular novo em Conta e voltar a variável.
+- **Trocar o `JWT_SECRET` invalida os cadastros** (e derruba todas as sessões): zerar e cadastrar de novo, ou `desligada` até lá.
+- Banco: tabelas novas `duas_etapas`, `codigos_reserva`, `etapas_pendentes` e `tentativas_2fa` (`CREATE TABLE IF NOT EXISTS` no boot; nada apagado). Segredo cifrado (AES-256-GCM), reservas só em hash; nenhum dos dois vai para o log.
+- Rotas: `POST /api/login` (responde `etapa`), `GET /api/etapa`, `POST /api/etapa/confirmar`, `POST /api/duas-etapas/iniciar`, `POST /api/duas-etapas/ativar`, `GET /api/duas-etapas`, `PUT /api/usuarios/:id` com `zerar_duas_etapas`. QR desenhado no servidor com `uqr` (sem dependências).
+- Testes: `npm test` (inclui os vetores da RFC 6238 e as telas) e `TEST_DATABASE_URL=postgres://... npm run test:api` num Postgres de teste (R1 a R8; leva uns 3 minutos porque o mesmo código não vale duas vezes).

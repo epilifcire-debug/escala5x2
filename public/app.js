@@ -102,6 +102,10 @@ let ST = null;      // resposta de /api/estado
 let E = null;       // motor da escala
 let USERS = null;   // lista de usuários (master)
 let TROCAR = false; // entrou com a senha provisória: só a tela de nova senha até trocar
+// Duas etapas (v0.13.0): passo do login depois da senha certa de gestão ou master ('codigo' | 'cadastrar').
+let ETAPA = null, ETAPA_VISTA = false;
+let CAD = null;     // cadastro do autenticador: { ctx: 'login' | 'conta', dados: { endereco, chave, qr_svg }, reserva, trocar }
+let RESERVA = false; // passo do código: usar código de reserva
 const PROVISORIA = '123mudar';
 const UI = { view: 'semana', anchor: monday(hoje()), tipo: 'folga' };
 
@@ -115,7 +119,7 @@ async function api(method, url, body) {
     throw Object.assign(new Error('Sem conexão. Confira a internet e tente de novo.'), { offline: true });
   }
   const data = await r.json().catch(() => ({}));
-  if (r.status === 401 && url !== '/api/login') { ST = null; TROCAR = false; go('login'); throw new Error(data.erro || 'Entre de novo.'); }
+  if (r.status === 401 && url !== '/api/login') { ST = null; TROCAR = false; ETAPA = null; CAD = null; go('login'); throw new Error(data.erro || 'Entre de novo.'); }
   if (r.status === 403 && data.trocar_senha) { ST = null; TROCAR = true; go('novasenha'); throw Object.assign(new Error(data.erro || 'Crie sua nova senha para continuar.'), { trocar: true }); }
   if (!r.ok) throw Object.assign(new Error(data.erro || 'Algo deu errado. Tente de novo.'), { status: r.status });
   return data;
@@ -172,16 +176,82 @@ function login() {
   <section class="auth-form">
    ${btnTema()}
    <h1 class="sr">Escala 5x2</h1>
-   <h2 class="auth-h">Entrar</h2><p class="mut auth-sub">Entre para ver sua escala.</p>
+   ${ETAPA === 'codigo' ? etapaCodigo() : ETAPA === 'cadastrar' ? etapaCadastro() : `<h2 class="auth-h">Entrar</h2><p class="mut auth-sub">Entre para ver sua escala.</p>
    <form id="fLogin" class="formg" novalidate>
     <label>Usuário ou e-mail<input name="login" autocomplete="username" autocapitalize="none" spellcheck="false" required></label>
     <label>Senha<input name="senha" type="password" autocomplete="current-password" required></label>
     <p class="err" id="loginErr" role="alert"></p>
     <button class="btn pri" type="submit">Entrar</button>
    </form>
-   <p class="note" style="margin-top:14px">Esqueceu a senha? Peça para a gestão redefinir.</p>
+   <p class="note" style="margin-top:14px">Esqueceu a senha? Peça para a gestão redefinir.</p>`}
    <div class="ver">${SIG}<br><span class="mono">${VER}</span></div>
   </section></div></div>`;
+}
+
+/* ---------- duas etapas: passo do código e cadastro do autenticador ---------- */
+const voltarSenha = '<button type="button" class="btn ghost sm voltar" data-act="voltar-senha">‹ Voltar para a senha</button>';
+const campoCodigo = (id) => `<label>Código de 6 números<input id="${id}" name="codigo" class="otp-campo mono" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]*" maxlength="6" required></label>`;
+function etapaCodigo() {
+  return `${voltarSenha}
+   <h2 class="auth-h">${RESERVA ? 'Código de reserva' : 'Confirme que é você'}</h2>
+   <p class="mut auth-sub">${RESERVA ? 'Digite um dos códigos que você guardou. Cada um vale uma vez.' : 'Abra o Google Authenticator e digite o código da Escala 5x2.'}</p>
+   <form id="fCodigo" class="formg" novalidate>
+    ${RESERVA ? '<label>Código de reserva<input name="codigo" class="mono" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCDE-23456" maxlength="14" required></label>' : campoCodigo('codigoIn')}
+    <p class="err" id="codigoErr" role="alert"></p>
+    <button class="btn pri" type="submit">${RESERVA ? 'Entrar' : 'Confirmar'}</button>
+   </form>
+   <button type="button" class="btn ghost sm" data-act="reserva" style="margin-top:10px;align-self:center">${RESERVA ? 'Usar o Google Authenticator' : 'Usar código de reserva'}</button>`;
+}
+function etapaCadastro() {
+  return `${CAD && CAD.reserva ? '' : voltarSenha}
+   <h2 class="auth-h">Cadastre o autenticador</h2>
+   <p class="mut auth-sub">Contas da gestão entram com a senha e o código do Google Authenticator. É só desta vez.</p>
+   <div id="cadBox">${cadastroHtml()}</div>`;
+}
+// Mesmo cadastro no login e na Conta: QR, primeiro código e os 8 códigos de reserva (aparecem uma vez só).
+function cadastroHtml() {
+  if (!CAD || !CAD.dados) return CAD && CAD.falha ? `<p class="err">${esc(CAD.falha)}</p>` : '<div class="skel" role="status" aria-label="Preparando o cadastro"></div>';
+  if (CAD.reserva) {
+    return `<div class="formg cad-reserva"><h3>Guarde os códigos de reserva</h3>
+     <p class="note">Se você perder o celular, cada um serve para entrar uma vez. Eles não aparecem de novo: guarde no papel ou num gerenciador de senhas, fora deste celular.</p>
+     <ul class="reserva-lista mono">${CAD.reserva.map((c) => `<li>${esc(c)}</li>`).join('')}</ul>
+     <button type="button" class="btn" data-act="copiar-reserva">Copiar códigos</button>
+     <button type="button" class="btn pri" data-act="guardei">${CAD.ctx === 'login' ? 'Já guardei, entrar' : 'Já guardei'}</button></div>`;
+  }
+  const d = CAD.dados;
+  return `<ol class="passos cad-passos"><li>Instale o <b>Google Authenticator</b> no celular.</li><li>No aplicativo, toque em <b>+</b> e leia este QR. Se estiver neste mesmo celular, use o botão ou a chave abaixo.</li><li>Digite aqui o código de 6 números que aparecer.</li></ol>
+   <div class="qr" role="img" aria-label="QR code para cadastrar no Google Authenticator">${d.qr_svg}</div>
+   <div class="cad-bts"><a class="btn" href="${esc(d.endereco)}">Abrir no autenticador</a><button type="button" class="btn" data-act="copiar-chave">Copiar chave</button></div>
+   <p class="note chave">Chave: <span class="mono">${esc(d.chave.replace(/(.{4})/g, '$1 ').trim())}</span></p>
+   <form id="fAtivar" class="formg" novalidate>${campoCodigo('ativarIn')}<p class="err" id="ativarErr" role="alert"></p><button class="btn pri" type="submit">Confirmar</button></form>`;
+}
+async function iniciarCadastro(ctx, body) {
+  CAD = { ctx };
+  try { CAD.dados = await api('POST', '/api/duas-etapas/iniciar', body); }
+  catch (e) { if (CAD && CAD.ctx === ctx) CAD.falha = e.message; else return; if (ctx === 'conta') { CAD = null; throw e; } }
+  const box = $('#cadBox'); if (box) box.innerHTML = cadastroHtml();
+  const i = $('#ativarIn'); if (i) i.focus();
+}
+async function copiar(texto, aviso) {
+  try { await navigator.clipboard.writeText(texto); toast(aviso); } catch { toast('Não consegui copiar. Selecione o texto e copie.'); }
+}
+// Conta: cadastro num diálogo, depois de conferir a senha (e o código atual, se já tiver).
+function abrirCadastroConta() {
+  const d = $('#dlg');
+  d.innerHTML = `<div class="formg"><h2>Google Authenticator</h2><div id="cadBox">${cadastroHtml()}</div>${CAD.reserva ? '' : '<div class="row" style="justify-content:flex-end"><button type="button" class="btn" data-act="cad-fechar">Cancelar</button></div>'}</div>`;
+  if (!d.open) { if (d.showModal) d.showModal(); else d.setAttribute('open', ''); }
+  const i = $('#ativarIn'); if (i) i.focus();
+}
+async function preencherDuasEtapas() {
+  const box = $('#deInfo'); if (!box) return;
+  try {
+    const s = await api('GET', '/api/duas-etapas');
+    if (!$('#deInfo')) return;
+    UI.de = s;
+    $('#deInfo').innerHTML = `<p class="note">${s.ativo ? `Para entrar, você usa a senha e o código do Google Authenticator. ${s.reserva === 1 ? 'Resta 1 código' : `Restam ${s.reserva} códigos`} de reserva.` : 'Ligue para entrar com a senha e o código do Google Authenticator. Assim, quem descobrir a sua senha não entra.'}${s.modo === 'desligada' ? ' A exigência está desligada no servidor: agora ninguém é cobrado.' : ''}</p>
+     <div><button class="btn" data-act="de-abrir">${s.ativo ? 'Trocar celular ou códigos' : 'Ligar duas etapas'}</button></div>`;
+    const tag = $('#deTag'); if (tag) { tag.textContent = s.ativo ? 'Ligadas' : 'Desligadas'; tag.className = `chip ${s.ativo ? 'de-on' : ''}`; }
+  } catch (e) { if ($('#deInfo')) $('#deInfo').innerHTML = `<p class="err">${esc(e.message)}</p>`; }
 }
 
 /* ---------- nova senha (depois de entrar com a senha provisória) ---------- */
@@ -976,7 +1046,7 @@ function usuarios() {
   if (papel() !== 'master') return nao();
   const us = USERS || [];
   return shell('usuarios', `<div class="head"><div><h1>Usuários</h1><p class="mut" style="margin-top:6px">Login com nome de usuário ou e-mail. O e-mail é opcional e não precisa de confirmação.</p></div><button class="btn pri" data-act="novouser">Novo usuário</button></div>
-  <div class="panel"><div class="ulista">${us.map((u) => `<div class="urow"><div><b>${esc(u.nome)}</b>${u.ativo ? '' : ' <span class="tag-bloq">Bloqueado</span>'}<span class="note">${PAPEL[u.papel]}, usuário <span class="mono">${esc(u.login)}</span>${u.email ? `, e-mail ${esc(u.email)}` : ''}${u.funcionario_id && func(u.funcionario_id) ? `, na escala como ${esc(first(func(u.funcionario_id).nome))}` : ''}</span></div>${u.id === ST.me.id ? '<span class="note">Você</span>' : `<div class="row"><button class="btn sm" data-reset="${u.id}">Redefinir senha</button><button class="btn sm ghost" data-ativo="${u.id}" data-v="${u.ativo ? 0 : 1}">${u.ativo ? 'Bloquear' : 'Desbloquear'}</button></div>`}</div>`).join('')}</div></div>`);
+  <div class="panel"><div class="ulista">${us.map((u) => `<div class="urow"><div><b>${esc(u.nome)}</b>${u.ativo ? '' : ' <span class="tag-bloq">Bloqueado</span>'}<span class="note">${PAPEL[u.papel]}, usuário <span class="mono">${esc(u.login)}</span>${u.email ? `, e-mail ${esc(u.email)}` : ''}${u.funcionario_id && func(u.funcionario_id) ? `, na escala como ${esc(first(func(u.funcionario_id).nome))}` : ''}${u.duas_etapas && u.papel !== 'funcionario' ? ', duas etapas ligadas' : ''}</span></div>${u.id === ST.me.id ? '<span class="note">Você</span>' : `<div class="row"><button class="btn sm" data-reset="${u.id}">Redefinir senha</button>${u.duas_etapas && u.papel !== 'funcionario' ? `<button class="btn sm" data-zerar="${u.id}">Zerar duas etapas</button>` : ''}<button class="btn sm ghost" data-ativo="${u.id}" data-v="${u.ativo ? 0 : 1}">${u.ativo ? 'Bloquear' : 'Desbloquear'}</button></div>`}</div>`).join('')}</div></div>`);
 }
 function conta() {
   return shell('conta', `<div class="head"><div><h1>Minha conta</h1><p class="mut mono" style="margin-top:6px">@${esc(ST.me.login)}${ST.me.email ? ` · ${esc(ST.me.email)}` : ''}</p></div></div>
@@ -987,6 +1057,7 @@ function conta() {
    <p class="err" id="senhaErr" role="alert"></p>
    <div><button class="btn pri" type="submit">Salvar senha</button></div>
   </form>
+  ${gestao() ? '<div class="panel formg" style="max-width:460px;margin-top:16px"><div class="row sp"><h3>Duas etapas</h3><span class="chip" id="deTag"></span></div><div id="deInfo" class="formg"><div class="skel" style="height:56px"></div></div></div>' : ''}
   <div class="panel conta-s" style="max-width:460px;margin-top:16px"><div><b>${esc(ST.me.nome)}</b><span class="note">${PAPEL[papel()]}</span></div><button class="btn" data-act="sair">Sair da conta</button></div>
   <p class="sig" style="margin-top:16px">${SIG}<br><span class="mono">${VER}</span></p>`);
 }
@@ -1010,7 +1081,17 @@ let carregando = null;
 async function render() {
   const r = (location.hash || '#inicio').slice(1) || 'inicio';
   const app = $('#app');
-  if (r === 'login') { app.innerHTML = login(); tsPintar(); setTimeout(() => { const i = $('#fLogin [name=login]'); if (i) i.focus(); }, 0); return; }
+  if (r === 'login') {
+    app.innerHTML = login(); tsPintar();
+    setTimeout(() => { const i = $('#fLogin [name=login]') || $('#fCodigo [name=codigo]') || $('#ativarIn'); if (i) i.focus(); }, 0);
+    if (ETAPA === 'cadastrar' && !CAD) iniciarCadastro('login');
+    // Página recarregada entre a senha e o código (ida ao autenticador): volta para o passo certo.
+    if (!ETAPA && !ETAPA_VISTA) {
+      ETAPA_VISTA = true;
+      api('GET', '/api/etapa').then((x) => { if (x.etapa && !ETAPA && location.hash === '#login' && !($('#fLogin [name=login]') || {}).value) { ETAPA = x.etapa; render(); } }).catch(() => {});
+    }
+    return;
+  }
   if (r === 'novasenha') {
     if (!TROCAR) { go('inicio'); return; }
     app.innerHTML = novaSenha(); tsPintar(); setTimeout(() => { const i = $('#fNovaSenha [name=nova]'); if (i) i.focus(); }, 0); return;
@@ -1028,6 +1109,7 @@ async function render() {
   if (((location.hash || '#inicio').slice(1) || 'inicio') !== r) return;
   app.innerHTML = (ROUTES[r] || nao)();
   tsPintar();
+  if (r === 'conta' && gestao()) preencherDuasEtapas();
   window.scrollTo(0, 0);
   mostrarHoje();
 }
@@ -1068,7 +1150,33 @@ const selTurma = (v) => `<select name="turma">${['A', 'B'].map((t) => `<option v
 document.addEventListener('click', async (ev) => {
   const t = ev.target.closest('button,a'); if (!t) return;
   const d = t.dataset;
-  if (d.act === 'sair') { await api('POST', '/api/logout').catch(() => {}); ST = null; TROCAR = false; go('login'); return; }
+  if (d.act === 'sair') { await api('POST', '/api/logout').catch(() => {}); ST = null; TROCAR = false; ETAPA = null; CAD = null; go('login'); return; }
+  if (d.act === 'voltar-senha') { ETAPA = null; CAD = null; RESERVA = false; api('POST', '/api/logout').catch(() => {}); render(); return; }
+  if (d.act === 'reserva') { RESERVA = !RESERVA; render(); return; }
+  if (d.act === 'copiar-chave') { copiar(CAD.dados.chave, 'Chave copiada. No autenticador, escolha inserir chave de configuração.'); return; }
+  if (d.act === 'copiar-reserva') { copiar(`Escala 5x2 — códigos de reserva\n${CAD.reserva.join('\n')}`, 'Códigos copiados.'); return; }
+  if (d.act === 'cad-fechar') { CAD = null; $('#dlg').close(); return; }
+  if (d.act === 'guardei') {
+    const c = CAD; CAD = null;
+    if (c.ctx === 'conta') { $('#dlg').close(); toast('Duas etapas ligadas. Os outros aparelhos vão pedir para entrar de novo.'); if (location.hash === '#conta') preencherDuasEtapas(); return; }
+    ETAPA = null;
+    if (c.trocar) { TROCAR = true; go('novasenha'); return; }
+    entrarComOnda(); return;
+  }
+  if (d.act === 'de-abrir') {
+    const pedeCodigo = UI.de && UI.de.ativo && UI.de.modo !== 'desligada';
+    dialogo(`<h2>${UI.de && UI.de.ativo ? 'Cadastrar de novo' : 'Ligar duas etapas'}</h2><p class="note">${UI.de && UI.de.ativo ? 'O celular atual continua valendo até você confirmar o novo. Os códigos de reserva também são trocados.' : 'Você vai precisar do Google Authenticator instalado no celular.'}</p>
+     <label>Sua senha<input name="senha" type="password" autocomplete="current-password" required></label>
+     ${pedeCodigo ? '<label>Código atual<input name="codigo" autocomplete="one-time-code" maxlength="14" spellcheck="false" required><span class="note">Do Google Authenticator ou um código de reserva.</span></label>' : ''}`,
+      async (fd) => { await iniciarCadastro('conta', { senha: fd.get('senha'), codigo: fd.get('codigo') || undefined }); setTimeout(abrirCadastroConta, 0); }, 'Continuar');
+    return;
+  }
+  if (d.zerar) {
+    const u = (USERS || []).find((x) => x.id === Number(d.zerar));
+    dialogo(`<h2>Zerar duas etapas${u ? ` de ${esc(first(u.nome))}` : ''}</h2><p>O autenticador e os códigos de reserva dessa pessoa deixam de valer, e ela sai do app nos aparelhos abertos.</p><p class="note">Use quando ela perder o celular e os códigos. Ela cadastra um celular novo no próximo login (se a exigência estiver ligada) ou em Conta.</p>`,
+      async () => { await api('PUT', `/api/usuarios/${d.zerar}`, { zerar_duas_etapas: true }); await recarregar(); toast('Duas etapas zeradas'); }, 'Zerar');
+    return;
+  }
   if (d.act === 'tema') { const e = temaAtual() !== 'dark'; setTema(e ? 'dark' : 'light'); tsAnimar(e); return; }
   if (d.act === 'recarregar') { ST = null; render(); return; }
   if (d.dia) {
@@ -1155,6 +1263,16 @@ document.addEventListener('click', async (ev) => {
   }
   if (d.ativo) { acao(() => api('PUT', `/api/usuarios/${d.ativo}`, { ativo: d.v === '1' }), d.v === '1' ? 'Usuário desbloqueado' : 'Usuário bloqueado'); return; }
 });
+// Campo do código: só números e confere sozinho no 6º número.
+document.addEventListener('input', (ev) => {
+  const t = ev.target;
+  if (!t.classList || !t.classList.contains('otp-campo')) return;
+  const v = t.value.replace(/\D/g, '').slice(0, 6);
+  if (v !== t.value) t.value = v;
+  if (v.length === 6 && t.form) t.form.requestSubmit();
+});
+// Com os códigos de reserva na tela, o diálogo não fecha pelo Esc (sair dali perderia os códigos).
+document.addEventListener('cancel', (ev) => { if (ev.target.id === 'dlg' && CAD && CAD.ctx === 'conta' && CAD.reserva) ev.preventDefault(); }, true);
 document.addEventListener('change', (ev) => {
   const t = ev.target;
   if (t.hasAttribute('data-pdata') && Escala.isIso(t.value)) { const h = agoraPT().data; UI.pdia = t.value > h ? h : t.value; render(); return; }
@@ -1174,10 +1292,36 @@ document.addEventListener('submit', async (ev) => {
     ev.preventDefault();
     const b = f.querySelector('button'), errEl = $('#loginErr'); errEl.textContent = ''; b.disabled = true;
     try {
-      const r = await api('POST', '/api/login', Object.fromEntries(new FormData(f)));
+      const r = await api('POST', '/api/login', { ...Object.fromEntries(new FormData(f)), etapas: true });
+      if (r.etapa) { ETAPA = r.etapa; CAD = null; RESERVA = false; render(); return; }
       if (r.trocar_senha) { TROCAR = true; go('novasenha'); return; }
       entrarComOnda();
     } catch (e) { errEl.textContent = e.message; b.disabled = false; }
+  }
+  if (f.id === 'fCodigo' || f.id === 'fAtivar') {
+    ev.preventDefault();
+    const b = f.querySelector('[type=submit]'), errEl = f.querySelector('.err'), codigo = String(new FormData(f).get('codigo') || '').trim();
+    if (b.disabled) return;
+    const ativar = f.id === 'fAtivar', reserva = !ativar && RESERVA;
+    const aviso = reserva ? (codigo.replace(/[^a-z0-9]/gi, '').length !== 10 ? 'O código de reserva tem 10 letras e números.' : '') : (!/^\d{6}$/.test(codigo) ? 'Digite os 6 números do Google Authenticator.' : '');
+    errEl.textContent = aviso; if (aviso) return;
+    b.disabled = true;
+    try {
+      if (ativar) {
+        const r = await api('POST', '/api/duas-etapas/ativar', { codigo });
+        CAD.reserva = r.reserva; CAD.trocar = !!r.trocar_senha;
+        if (CAD.ctx === 'conta') abrirCadastroConta(); else render();
+        return;
+      }
+      const r = await api('POST', '/api/etapa/confirmar', { codigo });
+      ETAPA = null; RESERVA = false;
+      if (r.trocar_senha) { TROCAR = true; go('novasenha'); return; }
+      entrarComOnda();
+    } catch (e) {
+      if (/Entre de novo/.test(e.message) && location.hash === '#login') { ETAPA = null; CAD = null; RESERVA = false; render(); const el = $('#loginErr'); if (el) el.textContent = e.message; return; }
+      errEl.textContent = e.message; b.disabled = false;
+      const i = f.querySelector('[name=codigo]'); if (i) { i.value = ''; i.focus(); }
+    }
   }
   if (f.id === 'fNovaSenha') {
     ev.preventDefault();

@@ -468,3 +468,17 @@ ol.passos{margin:0;padding-left:20px;display:grid;gap:4px;font-size:14px}
 
 .aviso-mot{display:block;margin-top:4px;font-size:14px;color:var(--mut)}
 .fl-mot{display:block;margin-top:.8mm;font-size:7.6pt;font-weight:400}
+/* ---------- duas etapas (v0.13.0): passo do código e cadastro do Google Authenticator ---------- */
+.auth-form .voltar{align-self:flex-start;padding:0;margin:0 0 10px;min-height:32px}
+.otp-campo{font-size:28px;letter-spacing:.45em;text-align:center;padding:0 0 0 .45em;min-height:56px;font-variant-numeric:tabular-nums}
+.qr{width:min(100%,200px);aspect-ratio:1;margin:4px auto;background:#fff;border-radius:12px;padding:6px}
+.qr svg{display:block;width:100%;height:100%}
+.cad-passos{margin:0 0 6px;padding-left:20px;font-size:14px;color:var(--mut);display:grid;gap:4px}
+.cad-passos b{color:var(--ink);font-weight:600}
+.cad-bts{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:8px 0}
+.cad-bts .btn{display:inline-flex;align-items:center;justify-content:center;text-decoration:none;color:inherit;font-size:14px;padding:0 10px}
+.chave{word-break:break-all;margin-bottom:10px}
+.reserva-lista{list-style:none;margin:0;padding:12px;display:grid;grid-template-columns:1fr 1fr;gap:6px;background:var(--sf2);border-radius:12px;font-size:15px;text-align:center}
+.reserva-lista li{user-select:all;padding:2px 0}
+.chip.de-on{color:var(--b);border-color:currentColor}
+#deTag:empty{display:none}
